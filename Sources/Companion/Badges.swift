@@ -3,7 +3,7 @@ import HelperCore
 
 extension Item {
     var highlightColor: Color {
-        highlightRank == 1 ? Color(red: 1, green: 0.81, blue: 0.24) : Color(red: 0.62, green: 1, blue: 0.52)
+        Color(red: 0.62, green: 1, blue: 0.52)
     }
 
     var improvementColor: Color {
