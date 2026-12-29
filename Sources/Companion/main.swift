@@ -5,6 +5,7 @@ import SwiftUI
 struct Item: Decodable, Sendable {
     let name, detail: String
     var stats: String
+    var highlightRank: Int? = nil
     let slot, packIndex: Int?
     let winRate, improvement, averagePick, pairWinRate: Double?
 
@@ -23,6 +24,7 @@ struct Event: Decodable, Sendable {
     var rows: [Item]?
     var pair: String? = nil
     var advanced: Bool? = nil
+    var metric: DraftMetric? = nil
 
     // 用当前设置重新排列已收到的牌包，切换指标无需重新请求数据。
     func displayed(by metric: DraftMetric) -> Event {
@@ -30,13 +32,16 @@ struct Event: Decodable, Sendable {
         var result = self
         let columns = metric.columns(advanced: advanced == true)
         result.legend = (columns.map(\.title) + (pair.map { [$0 + "胜率"] } ?? [])).joined(separator: "    ")
-        result.rows = rows.map { row in
+        result.metric = metric
+        let sorted = rows.sorted { metric.precedes($0.value(metric), $1.value(metric)) }
+        result.rows = sorted.enumerated().map { index, row in
             var item = row
+            item.highlightRank = metric.highlightRank(sortedIndex: index, value: row.value(metric))
             var fields = columns.map { $0.format(row.value($0)) }
             if pair != nil { fields.append(DraftMetric.winRate.format(row.pairWinRate)) }
             item.stats = fields.joined(separator: "  ")
             return item
-        }.sorted { metric.precedes($0.value(metric), $1.value(metric)) }
+        }
         return result
     }
 }
@@ -53,15 +58,20 @@ struct Pack: View {
                 Text(state.legend ?? "")
             }.font(.caption).foregroundStyle(.secondary)
             ForEach(Array((state.rows ?? []).enumerated()),id:\.offset) { n, row in
+                let emphasized = state.metric == .improvement ? row.highlightRank != nil : n < 3
                 HStack {
+                    if let rank = row.highlightRank {
+                        Image(systemName: "\(rank).circle.fill").foregroundStyle(row.highlightColor)
+                    }
                     VStack(alignment:.leading,spacing:1) {
-                        Text(row.name).lineLimit(1).fontWeight(n < 3 ? .semibold : .regular)
+                        Text(row.name).lineLimit(1).fontWeight(emphasized ? .semibold : .regular)
                         if !row.detail.isEmpty {
                             Text(row.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     Spacer()
-                    Text(row.stats).monospacedDigit().foregroundStyle(n < 3 ? Color.mint : .white)
+                    Text(row.stats).monospacedDigit()
+                        .foregroundStyle(state.metric == .improvement ? row.improvementColor : (emphasized ? Color.mint : .white))
                 }.font(.system(size:12))
             }
             Text(state.footer ?? "").font(.caption).foregroundStyle(.secondary)
@@ -282,7 +292,7 @@ struct Pack: View {
         guard let grid = DraftGrid(size: rect.size, slots: slots, options: resolved) else {
             showList(Event(kind: event.kind, title: event.title,
                            footer: "牌位不完整或超出窗口，已切换列表 · " + (event.footer ?? ""),
-                           legend: event.legend, rows: event.rows))
+                           legend: event.legend, rows: event.rows, metric: event.metric))
             return
         }
         let expanded = display == .expanded

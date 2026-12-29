@@ -91,6 +91,20 @@ final class DraftOverlayTests: XCTestCase {
         }
     }
 
+    func testPositiveHighlightsPerPack() {
+        func ranks(_ values: [Double?], metric: DraftMetric = .improvement) -> [Int?] {
+            values.sorted(by: metric.precedes).enumerated().map {
+                metric.highlightRank(sortedIndex: $0.offset, value: $0.element)
+            }
+        }
+        XCTAssertEqual(ranks([0.01, nil, 0.06, 0.04, -0.02]), [1, 2, nil, nil, nil])
+        XCTAssertEqual(ranks([0.03, 0.03, 0.03]), [1, 2, nil])
+        XCTAssertEqual(ranks([0, 0.02, -0.01]), [1, nil, nil])
+        XCTAssertEqual(ranks([nil, 0, -0.01, 0.0001]), [nil, nil, nil, nil])
+        XCTAssertEqual(ranks([0.6], metric: .winRate), [nil])
+        XCTAssertEqual(ranks([3], metric: .averagePick), [nil])
+    }
+
     func testMetricSelectionAndLegacySettings() throws {
         let old = Data(#"{"layout":"right","names":true,"originalOrder":false,"spacing":103,"offsetX":4,"offsetY":8}"#.utf8)
         var options = try JSONDecoder().decode(DraftOptions.self, from: old)
