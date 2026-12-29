@@ -1,0 +1,60 @@
+name: 构建并发布 macOS DMG
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'ohxiaoguang/mtga-zh-helper'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: 运行测试
+        run: |
+          swift test -c release
+          python3.13 -m unittest discover -s Tests/Stage2
+      - name: 构建并验证 Apple Silicon 磁盘映像
+        run: scripts/dmg.sh "0.7.$GITHUB_RUN_NUMBER"
+      - name: 签署并验证更新包和清单
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: python3.13 scripts/appcast.py "0.7.$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dmg
+          path: |
+            dist/*.dmg*
+            dist/appcast.xml
+          if-no-files-found: error
+          retention-days: 3
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dmg
+      - name: 发布助手更新
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c *.sha256
+          tag="v0.7.$GITHUB_RUN_NUMBER"
+          gh release create "$tag" *.dmg *.sha256 appcast.xml --target "$GITHUB_SHA" \
+            --title "mtga-zh-helper $tag" \
+            --notes "Apple Silicon · macOS 13+ · 需要 Homebrew python@3.13。请下载 DMG，首次安装前阅读 README 中的路径、字体和备份限制。应用使用临时签名，未经 Apple 公证。更新包与清单已通过 Sparkle 签名。"

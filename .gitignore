@@ -1,0 +1,43 @@
+# 仅供本地研究的上游仓库
+/references/
+
+# 构建、开发工具和原型本地状态
+.build/
+.swiftpm/
+.local/
+.DS_Store
+xcuserdata/
+__pycache__/
+.venv/
+
+# 不跟踪游戏、下载、备份、配置和日志
+*.app/
+MTGA_Data/
+*.mtga*
+*.sqlite*
+*.db
+*.assets
+*.dylib
+*.exe
+*.dll
+*.zip
+*.tar.*
+*.part
+*.log*
+*.jsonl
+backups/
+downloads/
+cache/
+reports/
+config.json
+state.json
+
+/dist/
+*.dmg
+
+# 发布密钥与本地备份
+*.pem
+*.p12
+*.key
+*.bundle
+.env*

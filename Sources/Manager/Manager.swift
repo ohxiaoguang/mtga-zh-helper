@@ -1,0 +1,362 @@
+import SwiftUI
+import AppKit
+import HelperCore
+import Sparkle
+
+@MainActor final class AppUpdates: ObservableObject {
+    private let controller: SPUStandardUpdaterController?
+    @Published var available = false
+    @Published var automatic = false {
+        didSet { controller?.updater.automaticallyChecksForUpdates = automatic }
+    }
+
+    init() {
+        guard Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil else {
+            controller = nil
+            return
+        }
+        let service = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        controller = service
+        automatic = service.updater.automaticallyChecksForUpdates
+        service.updater.publisher(for: \.canCheckForUpdates)
+            .receive(on: RunLoop.main).assign(to: &$available)
+    }
+
+    func check() { controller?.checkForUpdates(nil) }
+    var enabled: Bool { controller != nil }
+}
+
+@MainActor final class Delegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+@main struct ManagerApp: App {
+    @StateObject private var updates = AppUpdates()
+    @NSApplicationDelegateAdaptor(Delegate.self) var delegate
+    var body: some Scene {
+        Window("mtga-zh-helper", id: "main") {
+            Dashboard(updates: updates).frame(minWidth: 540,minHeight: 440)
+        }.defaultSize(width: 620,height: 510)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("检查助手更新…") { updates.check() }.disabled(!updates.available)
+            }
+        }
+    }
+}
+
+enum Panel: String, CaseIterable {
+    case general = "通用", tools = "辅助功能", details = "安装详情", logs = "运行日志"
+}
+
+let executableDirectory = Bundle.main.executableURL!.deletingLastPathComponent()
+let runtime = Runtime(FileManager.default.fileExists(atPath: Bundle.main.bundleURL
+    .appendingPathComponent("Contents/Resources/scripts/maintenance.py").path)
+    ? executableDirectory : Bundle.main.bundleURL.deletingLastPathComponent())
+let local = runtime.local
+
+struct Dashboard: View {
+    @ObservedObject var updates: AppUpdates
+    @State private var panel: Panel?
+    @State private var prefs = runtime.preferences
+    @State private var status: Reply?
+    @State private var notice = ""
+    @State private var busy = false
+    @State private var confirm = false
+    @State private var action = ""
+    @State private var noteName = ""
+    @State private var noteText = ""
+    @State private var events = ""
+    @State private var libraries: [String] = []
+    var option: String { "\"" + runtime.bin.appendingPathComponent("launcher").path + "\" %command%" }
+    var launched: Bool {
+        let url = local.appendingPathComponent("launcher.jsonl")
+        return (try? String(contentsOf: url, encoding: .utf8).contains("\"steamAppMatches\":true")) == true
+    }
+
+    func refresh(_ command: String = "status") {
+        guard !busy else { return }
+        busy = true
+        notice = command == "update" ? "正在下载、合并和核验，请等待完成…" : "正在检查…"
+        let args = command == "update" && status?.latest?.isEmpty == false ? [command,status!.latest!] : [command]
+        Task {
+            let result = await Task.detached { runtime.run(args) }.value
+            if let error = result.error {
+                notice = error
+                if command == "status" { status = nil }
+                else if command != "check" { status = await Task.detached { runtime.run(["status"]) }.value }
+            } else if let message = result.message {
+                notice = ["repair","update","restore","font","recover","font-recover"].contains(command) ? "操作完成" : message
+                status = await Task.detached { runtime.run(["status"]) }.value
+            } else {
+                status = result
+                notice = command == "check" ? (result.update == true ? "有可用更新" :
+                    (result.state == "已汉化" ? "已是最新版本" : result.state ?? "")) : ""
+            }
+            if let error = status?.error { notice = error }
+            events = logText()
+            busy = false
+        }
+    }
+
+    func convert(_ language: String) {
+        let board = NSPasteboard.general
+        guard let input = board.string(forType:.string), input.utf8.count <= 180000 else {
+            notice = "请先复制一份文本牌表"
+            return
+        }
+        let change = board.changeCount
+        busy = true
+        notice = "正在本机匹配牌名…"
+        Task {
+            let output = await Task.detached { () -> String? in
+                let task = runtime.process("assistant",[language])
+                let feed = Pipe(), result = Pipe()
+                task.standardInput = feed
+                task.standardOutput = result
+                do {
+                    try task.run()
+                    try feed.fileHandleForWriting.write(contentsOf:Data(input.utf8))
+                    try feed.fileHandleForWriting.close()
+                    let data = result.fileHandleForReading.readDataToEndOfFile()
+                    task.waitUntilExit()
+                    guard task.terminationStatus == 0 else { return nil }
+                    return String(data:data,encoding:.utf8)
+                } catch { return nil }
+            }.value
+            busy = false
+            guard let output, !output.isEmpty, output != input, board.changeCount == change else {
+                notice = "没有可转换的唯一牌名，或剪贴板已改变。保留原内容。"
+                return
+            }
+            board.clearContents()
+            board.setString(output,forType:.string)
+            notice = "转换后的牌表已复制，未识别的行保留原文。"
+        }
+    }
+
+    func logText() -> String {
+        let file = local.appendingPathComponent("updates/events.jsonl")
+        let lines = (try? String(contentsOf: file, encoding: .utf8))?.split(separator:"\n") ?? []
+        let names = ["update":"安装或更新","check":"检查版本","restore":"恢复数据库","recover":"修复上次操作","repair":"修复汉化","font":"安装字体","font-recover":"修复字体","simulate":"模拟重建"]
+        var rows: [String] = []
+        for line in lines.suffix(50).reversed() {
+            guard let obj = try? JSONDecoder().decode([String:String].self, from: Data(line.utf8)) else { continue }
+            let time = (obj["time"] ?? "").replacingOccurrences(of:"T", with:" ")
+            let action = names[obj["action"] ?? ""] ?? "检查"
+            let result = obj["result"] ?? ""
+            rows.append([time, action, result].joined(separator: "    "))
+        }
+        return rows.joined(separator:"\n")
+    }
+
+    func scan() {
+        let fm = FileManager.default
+        let steam = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Steam")
+        var roots = [steam.path]
+        let vdf = steam.appendingPathComponent("steamapps/libraryfolders.vdf")
+        if let s = try? String(contentsOf:vdf,encoding:.utf8) {
+            for line in s.split(separator:"\n") {
+                let fields = line.split(separator:"\"")
+                if fields.count >= 4 && fields[1] == "path" { roots.append(String(fields[3])) }
+            }
+        }
+        for url in fm.mountedVolumeURLs(includingResourceValuesForKeys:nil) ?? [] {
+            roots.append(url.appendingPathComponent("SteamLibrary").path)
+        }
+        libraries = Set(roots.map { $0 + "/steamapps/common/MTGA" }.filter {
+            fm.fileExists(atPath: $0 + "/MTGA.app/Contents/Info.plist")
+        }).sorted()
+    }
+
+    func request(_ task: String) { action = task; confirm = true }
+    var confirmation: String {
+        switch action {
+        case "restore": return "恢复原版文字并保留当前字体？"
+        case "recover": return "修复上次未完成的操作？"
+        case "repair": return "修复不完整的汉化？"
+        case "font": return "安装中文字体？"
+        case "font-recover": return "回退未完成的字体操作？"
+        default: return "安装或更新中文文字？"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if panel == nil {
+                home
+            } else {
+                Picker("设置", selection: Binding(get: { panel ?? .general }, set: { panel = $0 })) {
+                    ForEach(Panel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.labelsHidden().pickerStyle(.segmented).padding(.horizontal,24).padding(.top,16)
+                Form {
+                    switch panel {
+                    case .tools: controls
+                    case .details:
+                        versions
+                        if !libraries.isEmpty {
+                            Section("找到的游戏目录") {
+                                ForEach(libraries,id:\.self) { Text($0).textSelection(.enabled) }
+                            }
+                        }
+                    case .logs:
+                        Section("最近 50 次操作") {
+                            Text(events.isEmpty ? "暂无记录" : events).font(.callout).textSelection(.enabled)
+                            Button("刷新记录") { events = logText() }
+                        }
+                    default:
+                        Section("助手更新") {
+                            LabeledContent("当前版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "开发版")
+                            if updates.enabled {
+                                Toggle("自动检查助手更新", isOn: $updates.automatic)
+                                Button("检查助手更新…") { updates.check() }.disabled(!updates.available)
+                            } else {
+                                Text("开发版不自动替换本地程序。")
+                            }
+                        }
+                        Section("汉化包") {
+                            Toggle("启动游戏时检查汉化更新",isOn:$prefs.updates)
+                        }
+                        steamOptions
+                    }
+                }.formStyle(.grouped).id(panel)
+            }
+            if busy || !notice.isEmpty {
+                Divider()
+                HStack {
+                    if busy { ProgressView().controlSize(.small) }
+                    Text(notice).font(.callout).textSelection(.enabled)
+                    Spacer()
+                }.padding(12)
+            }
+        }
+        .disabled(busy)
+        .navigationTitle(panel == nil ? "mtga-zh-helper" : "设置")
+        .toolbar {
+            if panel == nil {
+                Button { scan(); refresh() } label: { Label("刷新",systemImage:"arrow.clockwise") }
+                Button { panel = .general; notice = "" } label: {
+                    Label("设置",systemImage:"gearshape").labelStyle(.titleAndIcon)
+                }
+            } else {
+                Button("完成") { panel = nil; notice = "" }
+            }
+        }
+        .onAppear { scan(); refresh() }
+        .onChange(of:prefs) { value in
+            do { try runtime.save(value) } catch { notice = "无法保存设置" }
+        }
+        .alert(confirmation, isPresented:$confirm) {
+            Button("取消",role:.cancel) {}
+            Button("继续") { refresh(action) }
+        } message: {
+            Text(action.hasPrefix("font") ? "请先退出游戏。将替换游戏应用内的字体资源，可能导致原厂签名验证失败。保留原始备份，不重新签名。" : "请先退出游戏。将重新核对当前版本与数据库，保留字体设置和 Steam 配置。")
+        }
+    }
+
+    var home: some View {
+        let item = Home(status)
+        let reading = busy && status == nil
+        return VStack(spacing: 18) {
+            Spacer()
+            Image(systemName: item.command == "check" ? "checkmark.circle.fill" : "character.book.closed.fill")
+                .font(.system(size: 48)).foregroundStyle(.teal)
+            Text(reading ? "正在检查游戏" : item.title).font(.largeTitle.bold())
+            Text(reading ? "请稍候…" : item.hint)
+                .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 390)
+            Button {
+                switch item.command {
+                case "status", "check": refresh(item.command)
+                case "logs": panel = .logs
+                case "details": panel = .details
+                default: request(item.command)
+                }
+            } label: {
+                Text(reading ? "检查中…" : item.button).frame(minWidth: 150)
+            }.buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 6)
+            if item.canRestore {
+                Button("恢复原版文字") { request("restore") }.buttonStyle(.link)
+            }
+            Spacer()
+            Button("设置 Steam 启动选项与辅助功能") { panel = .general }
+                .buttonStyle(.link).font(.callout)
+        }.padding(28).frame(maxWidth:.infinity,maxHeight:.infinity)
+    }
+
+    @ViewBuilder var versions: some View {
+        Section("本机安装") {
+            LabeledContent("客户端", value: (status?.version ?? "未识别") + "  ·  Build " + (status?.build ?? "—"))
+            LabeledContent("当前模式",value:status?.mode ?? "—")
+            LabeledContent("已装汉化摘要",value:short(status?.installed))
+            LabeledContent("最近查询摘要",value:short(status?.latest))
+            LabeledContent("数据库修改时间",value:status?.date ?? "—")
+            LabeledContent("游戏目录") {
+                Text(runtime.game).lineLimit(2).textSelection(.enabled).font(.caption)
+            }
+            Button("在 Finder 中打开") { NSWorkspace.shared.open(URL(fileURLWithPath:runtime.game)) }
+        }
+    }
+    func short(_ v:String?) -> String { (v ?? "").isEmpty ? "—" : String(v!.prefix(14)) }
+    @ViewBuilder var steamOptions: some View {
+        Section("Steam 启动选项") {
+            Text("使用自动检查更新或游戏辅助时，复制下方参数，粘贴到 Steam 游戏属性 → 通用 → 启动选项。仅显示中文无需设置。")
+            LabeledContent("启动记录",value:launched ? "曾收到 Steam 启动命令" : "尚未验证")
+            Text(option).font(.system(.caption,design:.monospaced)).textSelection(.enabled)
+            Button("复制启动参数") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(option,forType:.string)
+                notice = "已复制"
+            }
+        }
+    }
+    @ViewBuilder var controls: some View {
+        Section("剪贴板牌表") {
+            Text("手动转换带数量的牌名，保留系列和编号。只在本机处理。")
+            HStack {
+                Button("英文 → 中文") { convert("zh") }
+                Button("中文 → 英文") { convert("en") }
+            }
+        }
+        Section("轮抽悬浮窗") {
+            Toggle("17Lands 轮抽评分",isOn:$prefs.ratings)
+            Toggle("进阶指标与色组对照",isOn:$prefs.advanced)
+            Toggle("快抓使用真人轮抽数据",isOn:$prefs.premier)
+            Picker("玩家分段",selection:$prefs.group) {
+                Text("全部玩家").tag("all"); Text("高段").tag("top"); Text("中段").tag("middle"); Text("低段").tag("bottom")
+            }
+            Picker("色组",selection:$prefs.colors) {
+                Text("自动推断").tag("auto"); Text("不限").tag("")
+                ForEach(["WU","WB","WR","WG","UB","UR","UG","BR","BG","RG"],id:\.self) { Text($0).tag($0) }
+            }
+            Stepper("最低样本数  \(prefs.sample)",value:$prefs.sample,in:0...10000,step:50)
+        }
+        Section("游戏会话") {
+            Toggle("系列、稀有度和编号",isOn:$prefs.details)
+            Toggle("自定义卡牌备注",isOn:$prefs.notes)
+            if prefs.notes {
+                TextField("完整中文卡名",text:$noteName)
+                TextField("轮抽备注",text:$noteText)
+                Button("保存备注") {
+                    var items=prefs.memo ?? [:]
+                    items[noteName] = String(noteText.prefix(45))
+                    prefs.memo=items
+                    noteName=""
+                    noteText=""
+                }.disabled(noteName.isEmpty || noteText.isEmpty)
+                ForEach((prefs.memo ?? [:]).keys.sorted(),id:\.self) { key in
+                    HStack {
+                        Text(key)
+                        Text(prefs.memo?[key] ?? "").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("删除") { prefs.memo?.removeValue(forKey:key) }
+                    }
+                }
+            }
+            Toggle("掉线提醒",isOn:$prefs.disconnect)
+            Text("设置在下次启动游戏时生效。").foregroundStyle(.secondary)
+        }
+    }
+}
