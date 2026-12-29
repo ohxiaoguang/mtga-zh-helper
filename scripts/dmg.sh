@@ -16,9 +16,9 @@ done
 # 从包内加载，确保不依赖构建机的工作目录、游戏或实验记录。
 (
     cd "$contents/Resources"
-    HOME="$tmp/home" python3.13 -B -E -s - <<'PY'
+    HOME="$tmp/home" PATH=/usr/bin:/bin ./python/bin/python3.13 -B -E -s - <<'PY'
 from pathlib import Path
-from scripts import maintenance, assistant
+from scripts import maintenance, assistant, font_dynamic
 from scripts.stage2 import safety
 assert maintenance.LOCAL == Path.home() / "Library/Application Support/mtga-zh-helper"
 assert safety.HELPER.is_file() and safety.HELPER.parent == Path.cwd().parent / "MacOS"

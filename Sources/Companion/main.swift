@@ -47,7 +47,11 @@ struct Pack: View {
     var last: Event?
     var visible = true
     var panel = NSPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-    let runtime = Runtime(Bundle.main.executableURL!.deletingLastPathComponent())
+    let runtime: Runtime = {
+        var instance = Runtime(Bundle.main.executableURL!.deletingLastPathComponent())
+        instance.selected = ProcessInfo.processInfo.environment["MTGA_HELPER_GAME"]
+        return instance
+    }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard CommandLine.arguments.count==3, let pid=Int32(CommandLine.arguments[1]),

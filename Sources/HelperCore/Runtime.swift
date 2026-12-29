@@ -26,7 +26,17 @@ public struct Reply: Decodable, Sendable {
 public struct Runtime: Sendable {
     public let local: URL
     public let root, bin, app: URL
-    public let game = "/Volumes/MacData/SteamLibrary/steamapps/common/MTGA"
+    public var selected: String?
+    public var selectionFile: URL { local.appendingPathComponent("installation.txt") }
+    public var game: String {
+        if let selected { return selected }
+        if let saved = try? String(contentsOf: selectionFile, encoding: .utf8), saved.hasPrefix("/") { return saved }
+        let choices = Steam.installations
+        return choices.count == 1 ? choices[0] : ""
+    }
+    public var backups: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/mtga-zh-helper/Backups")
+    }
     public init(_ directory: URL) {
         let contents = directory.deletingLastPathComponent()
         let resources = contents.appendingPathComponent("Resources")
@@ -62,6 +72,7 @@ public struct Runtime: Sendable {
         FileManager.default.fileExists(atPath: root.appendingPathComponent("scripts/maintenance.py").path)
     }
     public var interrupted: Bool {
+        guard !game.isEmpty else { return false }
         let parent = URL(fileURLWithPath: game).deletingLastPathComponent()
         return (try? FileManager.default.contentsOfDirectory(atPath: parent.path))?.contains {
             $0.lowercased().hasPrefix(".mtga-cn-")
@@ -70,16 +81,23 @@ public struct Runtime: Sendable {
     public func process(_ module: String, _ args: [String]) -> Process {
         let task = Process()
         task.currentDirectoryURL = root
-        task.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/python3.13")
+        var environment = ProcessInfo.processInfo.environment
+        environment["MTGA_HELPER_GAME"] = game
+        task.environment = environment
+        let bundled = root.appendingPathComponent("python/bin/python3.13")
+        let dev = local.appendingPathComponent("font-env/bin/python")
+        task.executableURL = root.lastPathComponent == "Resources" ? bundled :
+            (FileManager.default.isExecutableFile(atPath: dev.path) ? dev : URL(fileURLWithPath: "/opt/homebrew/bin/python3.13"))
         task.arguments = ["-B","-E","-s","-m","scripts." + module] + args
         task.standardError = FileHandle.nullDevice
         task.standardInput = FileHandle.nullDevice
         return task
     }
     public func run(_ args: [String]) -> Reply {
+        guard !game.isEmpty else { return Reply(error: "找不到唯一的 Steam 安装，请选择游戏文件夹。") }
         let child = process("maintenance", args)
         guard FileManager.default.isExecutableFile(atPath: child.executableURL!.path) else {
-            return Reply(error: "需要 /opt/homebrew/bin/python3.13，请安装 Homebrew python@3.13")
+            return Reply(error: "助手运行环境不完整，请重新安装助手")
         }
         let pipe = Pipe()
         child.standardOutput = pipe

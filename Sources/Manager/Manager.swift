@@ -81,16 +81,20 @@ struct Dashboard: View {
         guard !busy else { return }
         busy = true
         notice = command == "update" ? "正在下载、合并和核验，请等待完成…" : "正在检查…"
+        let target = command == "status" ? runtime.game : (status?.game ?? runtime.game)
+        var chosen = runtime
+        chosen.selected = target
+        let worker = chosen
         let args = command == "update" && status?.latest?.isEmpty == false ? [command,status!.latest!] : [command]
         Task {
-            let result = await Task.detached { runtime.run(args) }.value
+            let result = await Task.detached { worker.run(args) }.value
             if let error = result.error {
                 notice = error
                 if command == "status" { status = nil }
-                else if command != "check" { status = await Task.detached { runtime.run(["status"]) }.value }
+                else if command != "check" { status = await Task.detached { worker.run(["status"]) }.value }
             } else if let message = result.message {
                 notice = ["repair","update","restore","font","recover","font-recover"].contains(command) ? "操作完成" : message
-                status = await Task.detached { runtime.run(["status"]) }.value
+                status = await Task.detached { worker.run(["status"]) }.value
             } else {
                 status = result
                 notice = command == "check" ? (result.update == true ? "有可用更新" :
@@ -153,34 +157,38 @@ struct Dashboard: View {
         return rows.joined(separator:"\n")
     }
 
-    func scan() {
-        let fm = FileManager.default
-        let steam = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Steam")
-        var roots = [steam.path]
-        let vdf = steam.appendingPathComponent("steamapps/libraryfolders.vdf")
-        if let s = try? String(contentsOf:vdf,encoding:.utf8) {
-            for line in s.split(separator:"\n") {
-                let fields = line.split(separator:"\"")
-                if fields.count >= 4 && fields[1] == "path" { roots.append(String(fields[3])) }
-            }
+    func scan() { libraries = Steam.installations }
+
+    func chooseGame() {
+        let picker = NSOpenPanel()
+        picker.canChooseDirectories = true
+        picker.canChooseFiles = false
+        picker.allowsMultipleSelection = false
+        picker.message = "请选择 Steam 库中包含 MTGA.app 的游戏文件夹"
+        guard picker.runModal() == .OK, let url = picker.url else { return }
+        let path = url.standardizedFileURL.path
+        guard FileManager.default.fileExists(atPath: path + "/MTGA.app/Contents/Info.plist"),
+              url.deletingLastPathComponent().lastPathComponent == "common" else {
+            notice = "请选择 steamapps/common 下包含 MTGA.app 的文件夹。"
+            return
         }
-        for url in fm.mountedVolumeURLs(includingResourceValuesForKeys:nil) ?? [] {
-            roots.append(url.appendingPathComponent("SteamLibrary").path)
-        }
-        libraries = Set(roots.map { $0 + "/steamapps/common/MTGA" }.filter {
-            fm.fileExists(atPath: $0 + "/MTGA.app/Contents/Info.plist")
-        }).sorted()
+        do {
+            try path.write(to: runtime.selectionFile, atomically:true, encoding:.utf8)
+            status = nil
+            scan()
+            refresh()
+        } catch { notice = "无法保存游戏位置" }
     }
 
     func request(_ task: String) { action = task; confirm = true }
     var confirmation: String {
         switch action {
-        case "restore": return "恢复原版文字并保留当前字体？"
+        case "restore": return "恢复原版文字和字体？"
         case "recover": return "修复上次未完成的操作？"
         case "repair": return "修复不完整的汉化？"
         case "font": return "安装中文字体？"
         case "font-recover": return "回退未完成的字体操作？"
-        default: return "安装或更新中文文字？"
+        default: return "安装或更新简体中文？"
         }
     }
 
@@ -253,7 +261,7 @@ struct Dashboard: View {
             Button("取消",role:.cancel) {}
             Button("继续") { refresh(action) }
         } message: {
-            Text(action.hasPrefix("font") ? "请先退出游戏。将替换游戏应用内的字体资源，可能导致原厂签名验证失败。保留原始备份，不重新签名。" : "请先退出游戏。将重新核对当前版本与数据库，保留字体设置和 Steam 配置。")
+            Text("请先退出游戏。助手会核对并备份原版文字和字体，再替换游戏资源。修改字体可能影响原厂签名，助手不会重新签名游戏。\n" + (status?.game ?? ""))
         }
     }
 
@@ -277,8 +285,11 @@ struct Dashboard: View {
             } label: {
                 Text(reading ? "检查中…" : item.button).frame(minWidth: 150)
             }.buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 6)
+            if status?.game == nil && !busy {
+                Button("选择游戏文件夹…") { chooseGame() }
+            }
             if item.canRestore {
-                Button("恢复原版文字") { request("restore") }.buttonStyle(.link)
+                Button("恢复原版") { request("restore") }.buttonStyle(.link)
             }
             Spacer()
             Button("设置 Steam 启动选项与辅助功能") { panel = .general }
@@ -294,9 +305,15 @@ struct Dashboard: View {
             LabeledContent("最近查询摘要",value:short(status?.latest))
             LabeledContent("数据库修改时间",value:status?.date ?? "—")
             LabeledContent("游戏目录") {
-                Text(runtime.game).lineLimit(2).textSelection(.enabled).font(.caption)
+                Text(status?.game ?? "未识别").lineLimit(2).textSelection(.enabled).font(.caption)
             }
-            Button("在 Finder 中打开") { NSWorkspace.shared.open(URL(fileURLWithPath:runtime.game)) }
+            Button("选择游戏文件夹…") { chooseGame() }
+            if let game = status?.game {
+                Button("打开游戏目录") { NSWorkspace.shared.open(URL(fileURLWithPath:game)) }
+            }
+            Button("打开原版备份目录") {
+                if !NSWorkspace.shared.open(runtime.backups) { notice = "首次安装汉化时会自动创建原版备份。" }
+            }
         }
     }
     func short(_ v:String?) -> String { (v ?? "").isEmpty ? "—" : String(v!.prefix(14)) }

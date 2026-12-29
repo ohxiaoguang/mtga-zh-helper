@@ -48,10 +48,15 @@ guard game.st_mode & S_IFMT == S_IFREG, access(path, X_OK) == 0 else {
 }
 
 
-let managed = runtime.ready && resolved.path == runtime.game + "/MTGA.app/Contents/MacOS/MTGA"
-if managed { prepareLaunch(runtime, probe: probe) }
+let actual = resolved.deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent()
+var session = runtime
+session.selected = actual.path
+let managed = runtime.ready && actual.deletingLastPathComponent().lastPathComponent == "common"
+    && actual.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent == "steamapps"
+if managed { prepareLaunch(session, probe: probe) }
 probe.lockSession()
-if managed && runtime.interrupted {
+if managed && session.interrupted {
     let warning = NSAlert()
     warning.messageText = "存在未恢复的汉化事务"
     warning.informativeText = "请打开 mtga-zh-helper，按首页提示修复上次未完成的操作。"
@@ -66,6 +71,7 @@ if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.wizards.
 if managed && runtime.preferences.active {
     let helper = Process()
     helper.executableURL = runtime.bin.appendingPathComponent("Companion")
+    helper.environment = ProcessInfo.processInfo.environment.merging(["MTGA_HELPER_GAME":actual.path]) { _, new in new }
     helper.arguments = [String(getpid()), String(Date().timeIntervalSince1970)]
     helper.standardInput = FileHandle.nullDevice
     helper.standardOutput = FileHandle.nullDevice

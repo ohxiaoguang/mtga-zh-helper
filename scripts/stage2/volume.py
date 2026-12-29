@@ -11,7 +11,9 @@ from .inputs import LAYERS, require
 from .storage import checksum, copy_checked, directory, fingerprint, load, regular, save, sync_dir
 
 MOUNT = Path("/Volumes/MacData")
-GAME = MOUNT / "SteamLibrary/steamapps/common/MTGA"
+# 旧演练工作区仅供开发，正式安装由助手传入并再次核对 Steam 清单。
+GAME = Path(os.environ.get("MTGA_HELPER_GAME") or
+            Path.home()/"Library/Application Support/Steam/steamapps/common/MTGA")
 WORK = MOUNT / "mtga-zh-helper"
 BACKUPS = WORK / "backups"
 HISTORY = WORK / "transactions"
@@ -30,9 +32,6 @@ def transaction_parent(game):
     require(parent.name == "common" and parent.parent.name == "steamapps",
             "临时文件位置必须是 Steam 的 common 目录")
     raw = game / "MTGA_Data/Downloads/Raw"
-    if game == GAME:
-        require(directory(MOUNT).is_mount(), "MacData 未挂载")
-        same_volume(MOUNT, parent)
     same_volume(parent, game, raw)
     require(not any(p.name.casefold().startswith(".mtga-cn-") for p in parent.iterdir()),
             "游戏同级目录有未处理的 mtga-zh-helper 临时文件，请先检查并恢复事务")

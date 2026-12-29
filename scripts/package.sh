@@ -36,6 +36,7 @@ if [ "$out" != .local ]; then
         install -m 755 ".build/release/$name" "$app/MacOS/$name"
         codesign --force --sign - "$app/MacOS/$name"
     done
+    scripts/embed-runtime.sh "$app/Resources"
     mkdir -p "$app/Resources/scripts/stage2"
     for file in $(git ls-files 'scripts/*.py'); do
         [ "$file" != scripts/appcast.py ] || continue
