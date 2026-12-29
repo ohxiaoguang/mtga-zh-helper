@@ -23,7 +23,8 @@ CACHE = LOCAL/"ratings"
 FORMATS = ("PremierDraft","QuickDraft","TradDraft","PickTwoDraft")
 COLORS = "WUBRG"
 RARITY = ["", "基本地","普通","非普通","稀有","秘稀"]
-SQL = """SELECT c.GrpId,c.ExpansionCode,c.CollectorNumber,c.Rarity,c.Colors,e.Loc,j.Loc
+SQL = """SELECT c.GrpId,c.ExpansionCode,c.CollectorNumber,c.Rarity,c.Colors,e.Loc,j.Loc,
+ c.Order_MythicToCommon,c.Order_LandLast,c.Order_ColorOrder
  FROM Cards c JOIN Localizations_enUS e ON c.TitleId=e.LocId AND e.Formatted=1
  JOIN Localizations_jaJP j ON c.TitleId=j.LocId AND j.Formatted=1 WHERE c.IsToken=0"""
 
@@ -38,15 +39,15 @@ def config():
 def cards():
     path = paths({"files":resource_files(GAME)})["card"]
     with readonly(path) as db:
-        return {i:(exp,num,rarity,colors or "",en,ja or en)
-                for i,exp,num,rarity,colors,en,ja in db.execute(SQL) if en}
+        return {i:(exp,num,rarity,colors or "",en,ja or en,order,land,color)
+                for i,exp,num,rarity,colors,en,ja,order,land,color in db.execute(SQL) if en}
 
 
 def convert(text, table, chinese):
     # 仅匹配带数量的整行名称，保留标题、数量、系列、收藏编号和换行。
     require(len(text) <= 200000, "牌表过大")
     by_name = {}
-    for exp,num,_,_,en,ja in table.values():
+    for exp,num,_,_,en,ja,*_ in table.values():
         source,dest = (en,ja) if chinese else (ja,en)
         if not dest or any(ch in dest for ch in "<>\r\n"):
             continue
@@ -206,6 +207,19 @@ def rank(score, paired, advanced):
     return wr + .15 * (iwd or 0) + .001 * (7 - min(14, ata)) if ata else wr + .15 * (iwd or 0)
 
 
+def arena_slots(ids, table):
+    """用客户端排序字段估计牌位。重复牌按出现次数保留，缺牌时整包退回列表。"""
+    if len(ids) > 16 or any(i not in table for i in ids):
+        return {}
+    keys = []
+    for i in ids:
+        fields = table[i][6:9]
+        if len(fields) != 3 or not all(type(v) is int for v in fields):
+            return {}
+        keys.append((*fields, i))
+    return {index:slot for slot,index in enumerate(sorted(range(len(ids)),key=keys.__getitem__))}
+
+
 def render(event,table,prefs,with_scores):
     found=[table[i] for i in event["ids"] if i in table]
     if not found:
@@ -236,7 +250,8 @@ def render(event,table,prefs,with_scores):
         footer+=" · 正在查询"
     notes=prefs.get("memo",{}) if prefs.get("notes") else {}
     rows=[]
-    for code,num,rarity,_,en,ja in found:
+    slots = arena_slots(event["ids"],table)
+    for index,(code,num,rarity,_,en,ja,*_) in enumerate(found):
         score=metric(overall.get(en,{}),limit)
         paired=metric(pair.get(en,{}),limit)
         label=""
@@ -253,7 +268,8 @@ def render(event,table,prefs,with_scores):
                 stats+=f"  {ata:.1f}" if ata is not None else "  —"
                 if color:
                     stats+=f"  {paired[0]:.1%}" if paired else "  —"
-        rows.append(dict(name=ja,detail=label,stats=stats if prefs.get("ratings",True) else "",
+        rows.append(dict(name=ja,detail=label,slot=slots.get(index),packIndex=index if len(found)==len(event["ids"]) else None,
+                         winRate=score[0] if score else None,stats=stats if prefs.get("ratings",True) else "",
                          score=rank(score,paired,advanced)))
     rows.sort(key=lambda r:r["score"],reverse=True)
     legend=("GIH WR    IWD    ATA"+("    "+color if color else "")) if advanced else "GIH WR"

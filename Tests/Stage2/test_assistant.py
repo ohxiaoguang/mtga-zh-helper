@@ -79,3 +79,28 @@ class SessionTests(unittest.TestCase):
             a.render(event,self.cards,{"premier":True,"group":"top","colors":"WG"},True)
             self.assertEqual(fetch.call_args_list[0].args,("FIN","PremierDraft","top"))
             self.assertEqual(fetch.call_args_list[1].args,("FIN","PremierDraft","all","WG"))
+
+    def test_arena_order_independent_of_ratings(self):
+        table = {1:self.cards[1]+(0,0,4), 2:self.cards[2]+(2,0,0)}
+        event = a.Monitor().parse('{"DraftPack":[2,1,2]}')
+        preview = a.render(event,table,{},False)
+        self.assertEqual([r["slot"] for r in preview["rows"]],[1,0,2])
+        row = dict(ever_drawn_game_count=500,ever_drawn_win_rate=.59)
+        with patch.object(a,"ratings",return_value=({"Second":row},False)):
+            rows = a.render(event,table,{},True)["rows"]
+        self.assertEqual([r["slot"] for r in rows],[1,2,0])
+        self.assertEqual([r["packIndex"] for r in rows],[0,2,1])
+        self.assertEqual(rows[0]["winRate"],.59)
+        self.assertIsNone(rows[2]["winRate"])
+        self.assertIn("旅行陆行鸟",a.convert("1 Traveling Chocobo",table,True))
+
+    def test_slots_missing_or_incomplete(self):
+        table = {1:self.cards[1]+(2,0,4),2:self.cards[2]+(2,0,0),
+                 3:self.cards[2]+(2,1,0),4:self.cards[2]+(2,0,None)}
+        self.assertEqual(a.arena_slots([1,3,2],table),{2:0,0:1,1:2})
+        for ids in ([1,4],[1,9],[1]*17):
+            self.assertEqual(a.arena_slots(ids,table),{})
+        event = a.Monitor().parse('{"DraftPack":[9,1]}')
+        row = a.render(event,table,{},False)["rows"][0]
+        self.assertIsNone(row["slot"])
+        self.assertIsNone(row["packIndex"])
