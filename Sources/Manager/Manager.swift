@@ -70,7 +70,9 @@ struct Dashboard: View {
     @State private var noteName = ""
     @State private var noteText = ""
     @State private var events = ""
-    @State private var libraries: [String] = []
+    @State private var scan: SteamScan?
+    @State private var scanning = false
+    var libraries: [String] { scan?.paths ?? [] }
     var option: String { "\"" + runtime.bin.appendingPathComponent("launcher").path + "\" %command%" }
     var launched: Bool {
         let url = local.appendingPathComponent("launcher.jsonl")
@@ -82,12 +84,24 @@ struct Dashboard: View {
         busy = true
         notice = command == "update" ? "正在下载、合并和核验，请等待完成…" : "正在检查…"
         if command == "cleanup" { notice = "正在校验并压缩当前备份、清理旧备份…" }
-        let target = command == "status" ? runtime.game : (status?.game ?? runtime.game)
-        var chosen = runtime
-        chosen.selected = target
-        let worker = chosen
+        if command == "status" {
+            scanning = true
+            status = nil
+            notice = "正在扫描 Steam 游戏目录…"
+        }
         let args = command == "update" && status?.latest?.isEmpty == false ? [command,status!.latest!] : [command]
         Task {
+            defer { busy = false }
+            if command == "status" {
+                let source = runtime
+                scan = await Task.detached { source.scanSteam() }.value
+                scanning = false
+                notice = ""
+                guard scan?.target != nil else { return }
+            }
+            var chosen = runtime
+            chosen.selected = status?.game ?? scan?.target
+            let worker = chosen
             let result = await Task.detached { worker.run(args) }.value
             if let error = result.error {
                 notice = error
@@ -103,7 +117,6 @@ struct Dashboard: View {
             }
             if let error = status?.error { notice = error }
             events = logText()
-            busy = false
         }
     }
 
@@ -158,8 +171,6 @@ struct Dashboard: View {
         return rows.joined(separator:"\n")
     }
 
-    func scan() { libraries = Steam.installations }
-
     func chooseGame() {
         let picker = NSOpenPanel()
         picker.canChooseDirectories = true
@@ -167,6 +178,10 @@ struct Dashboard: View {
         picker.allowsMultipleSelection = false
         picker.message = "请选择 Steam 库中包含 MTGA.app 的游戏文件夹"
         guard picker.runModal() == .OK, let url = picker.url else { return }
+        selectGame(url)
+    }
+
+    func selectGame(_ url: URL) {
         let path = url.standardizedFileURL.path
         guard FileManager.default.fileExists(atPath: path + "/MTGA.app/Contents/Info.plist"),
               url.deletingLastPathComponent().lastPathComponent == "common" else {
@@ -176,7 +191,6 @@ struct Dashboard: View {
         do {
             try path.write(to: runtime.selectionFile, atomically:true, encoding:.utf8)
             status = nil
-            scan()
             refresh()
         } catch { notice = "无法保存游戏位置" }
     }
@@ -247,7 +261,6 @@ struct Dashboard: View {
         .navigationTitle(panel == nil ? "mtga-zh-helper" : "设置")
         .toolbar {
             if panel == nil {
-                Button { scan(); refresh() } label: { Label("刷新",systemImage:"arrow.clockwise") }
                 Button { panel = .general; notice = "" } label: {
                     Label("设置",systemImage:"gearshape").labelStyle(.titleAndIcon)
                 }
@@ -255,7 +268,7 @@ struct Dashboard: View {
                 Button("完成") { panel = nil; notice = "" }
             }
         }
-        .onAppear { scan(); refresh() }
+        .onAppear { refresh() }
         .onChange(of:prefs) { value in
             do { try runtime.save(value) } catch { notice = "无法保存设置" }
         }
@@ -271,36 +284,95 @@ struct Dashboard: View {
         }
     }
 
+    @ViewBuilder var directoryPicker: some View {
+        if libraries.count > 1 || (scan?.saved != nil && !libraries.isEmpty && scan?.saved != libraries.first) {
+            Menu("更换目录") {
+                ForEach(libraries, id: \.self) { path in
+                    Button(path) { selectGame(URL(fileURLWithPath: path)) }
+                }
+                Divider()
+                Button("选择其他文件夹…") { chooseGame() }
+            }.fixedSize()
+        } else {
+            Button("更换目录…") { chooseGame() }
+        }
+    }
+
+    var gameLocation: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("游戏目录", systemImage: "folder").font(.headline)
+                if scanning {
+                    ProgressView().controlSize(.small)
+                } else if let scan {
+                    Text(scan.summary).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { refresh() } label: {
+                    Label("重新扫描", systemImage: "arrow.clockwise")
+                }
+                directoryPicker
+            }
+            if scanning {
+                Text("正在扫描 Steam 游戏库…").foregroundStyle(.secondary)
+            } else if let path = scan?.target {
+                Text(path).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(path)
+            } else {
+                Text(libraries.isEmpty ? "请选择包含 MTGA.app 的文件夹。" : "请在「更换目录」中选择要使用的安装。")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+    }
+
     var home: some View {
         let item = Home(status)
         let reading = busy && status == nil
-        return VStack(spacing: 18) {
-            Spacer()
+        let needsChoice = !reading && scan?.target == nil
+        return VStack(spacing: 12) {
+            gameLocation
+            Spacer(minLength: 0)
             Image(systemName: item.command == "check" ? "checkmark.circle.fill" : "character.book.closed.fill")
-                .font(.system(size: 48)).foregroundStyle(.teal)
-            Text(reading ? "正在检查游戏" : item.title).font(.largeTitle.bold())
-            Text(reading ? "请稍候…" : item.hint)
-                .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 390)
-            Button {
-                switch item.command {
-                case "status", "check": refresh(item.command)
-                case "logs": panel = .logs
-                case "details": panel = .details
-                default: request(item.command)
+                .font(.system(size: 44)).foregroundStyle(.teal)
+            Text(scanning ? "正在查找游戏" : reading ? "正在检查游戏" : needsChoice ? "选择游戏位置" : item.title)
+                .font(.largeTitle.bold())
+            if needsChoice {
+                Text(libraries.isEmpty ? "请确认游戏已安装、磁盘已连接，或手动指定游戏目录。" : "发现多份安装，助手不会自动替你选择。")
+                    .foregroundStyle(.secondary)
+                if libraries.isEmpty {
+                    Button("选择游戏文件夹…") { chooseGame() }.buttonStyle(.borderedProminent).controlSize(.large)
+                } else {
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            ForEach(libraries, id: \.self) { path in
+                                Button(path) { selectGame(URL(fileURLWithPath: path)) }
+                                    .lineLimit(1).truncationMode(.middle).help(path)
+                            }
+                        }.padding(4)
+                    }.frame(maxHeight: 90)
                 }
-            } label: {
-                Text(reading ? "检查中…" : item.button).frame(minWidth: 150)
-            }.buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 6)
-            if status?.game == nil && !busy {
-                Button("选择游戏文件夹…") { chooseGame() }
+            } else {
+                Text(reading ? "请稍候…" : item.hint)
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 390)
+                Button {
+                    switch item.command {
+                    case "status", "check": refresh(item.command)
+                    case "logs": panel = .logs
+                    case "details": panel = .details
+                    default: request(item.command)
+                    }
+                } label: {
+                    Text(reading ? "检查中…" : item.button).frame(minWidth: 150)
+                }.buttonStyle(.borderedProminent).controlSize(.large)
+                if item.canRestore {
+                    Button("恢复原版") { request("restore") }.buttonStyle(.link)
+                }
             }
-            if item.canRestore {
-                Button("恢复原版") { request("restore") }.buttonStyle(.link)
-            }
-            Spacer()
+            Spacer(minLength: 0)
             Button("设置 Steam 启动选项与辅助功能") { panel = .general }
                 .buttonStyle(.link).font(.callout)
-        }.padding(28).frame(maxWidth:.infinity,maxHeight:.infinity)
+        }.padding(20).frame(maxWidth:.infinity,maxHeight:.infinity)
     }
 
     @ViewBuilder var versions: some View {

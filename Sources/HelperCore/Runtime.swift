@@ -29,11 +29,15 @@ public struct Runtime: Sendable {
     public let root, bin, app: URL
     public var selected: String?
     public var selectionFile: URL { local.appendingPathComponent("installation.txt") }
+    private var savedGame: String? {
+        guard let path = try? String(contentsOf: selectionFile, encoding: .utf8), path.hasPrefix("/") else { return nil }
+        return path
+    }
+    public func scanSteam() -> SteamScan {
+        SteamScan(paths: Steam.installations, saved: savedGame)
+    }
     public var game: String {
-        if let selected { return selected }
-        if let saved = try? String(contentsOf: selectionFile, encoding: .utf8), saved.hasPrefix("/") { return saved }
-        let choices = Steam.installations
-        return choices.count == 1 ? choices[0] : ""
+        selected ?? savedGame ?? SteamScan(paths: Steam.installations, saved: nil).target ?? ""
     }
     public var backups: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/mtga-zh-helper/Backups")

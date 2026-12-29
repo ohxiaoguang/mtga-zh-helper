@@ -9,7 +9,7 @@
 适用于 Apple Silicon、macOS 13 以上和 Steam 版 MTGA。**已内置 Python 和 UnityPy，无需安装 Homebrew 或配置开发环境。**
 
 1. [下载最新版 DMG](https://github.com/ohxiaoguang/mtga-zh-helper/releases/latest)，把助手拖到「应用程序」，从那里打开。
-2. 等 Steam 和游戏资源下载完成，退出游戏。助手自动识别 Steam 库，必要时选择包含 MTGA.app 的游戏目录。
+2. 等 Steam 和游戏资源下载完成，退出游戏。在首页确认自动识别的游戏路径。可点击「重新扫描」或「更换目录」，选择包含 MTGA.app 的游戏文件夹。
 3. 点击「安装汉化」并确认。助手会备份原版、下载并校验十七地翻译，在本机生成中文字体配置，安装并复核。
 4. 从 Steam 启动游戏，将语言设为 **日本語**。仅使用翻译无需修改 Steam 启动选项。需要轮抽、掉线提醒或启动时检查汉化包时，再配置[游戏辅助](docs/steam-probe.md)。
 

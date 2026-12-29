@@ -36,3 +36,25 @@ public enum Steam {
                           mounted: fm.mountedVolumeURLs(includingResourceValuesForKeys:nil) ?? [])
     }
 }
+
+public struct SteamScan: Sendable {
+    public let paths: [String]
+    public let saved: String?
+
+    public init(paths: [String], saved: String?) {
+        self.paths = paths
+        self.saved = saved
+    }
+
+    // 外接磁盘断开时仍保留手动选择，避免静默切到另一份安装。
+    public var target: String? { saved ?? (paths.count == 1 ? paths.first : nil) }
+
+    public var summary: String {
+        if saved != nil { return "手动选择" }
+        switch paths.count {
+        case 0: return "未找到游戏"
+        case 1: return "自动识别"
+        default: return "找到 \(paths.count) 个游戏目录"
+        }
+    }
+}
