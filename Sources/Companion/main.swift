@@ -4,11 +4,14 @@ import SwiftUI
 
 struct Item: Decodable, Sendable {
     let name, detail, stats: String
+    let slot, packIndex: Int?
+    let winRate: Double?
 }
 struct Event: Decodable, Sendable {
     let kind: String
     let title, footer, legend: String?
     let rows: [Item]?
+    var pair: String? = nil
 }
 
 struct Pack: View {
@@ -46,6 +49,14 @@ struct Pack: View {
     var icon: NSStatusItem?
     var last: Event?
     var visible = true
+    var gamePID: pid_t = 0
+    var gameRect: CGRect?
+    var modifiers, mouseUp: Any?
+    var pending: Task<Void, Never>?
+    var options = DraftOptions(), persisted = DraftOptions()
+    var offline = false, pinned = false
+    var layoutItems: [NSMenuItem] = []
+    var namesItem, detailsItem: NSMenuItem?
     var panel = NSPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
     let runtime: Runtime = {
         var instance = Runtime(Bundle.main.executableURL!.deletingLastPathComponent())
@@ -56,6 +67,9 @@ struct Pack: View {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard CommandLine.arguments.count==3, let pid=Int32(CommandLine.arguments[1]),
               pid==getppid(), pid>1 else { NSApp.terminate(nil); return }
+        gamePID = pid
+        persisted = runtime.preferences.overlay
+        options = persisted
         let source = DispatchSource.makeProcessSource(identifier:pid,eventMask:.exit,queue:.main)
         exitSource=source
         source.setEventHandler { NSApp.terminate(nil) }
@@ -70,7 +84,24 @@ struct Pack: View {
             let choice=menu.addItem(withTitle:title,action:action,keyEquivalent:"")
             choice.target=self
         }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "本次会话显示", action: nil, keyEquivalent: "")
+        for (index, layout) in DraftLayout.allCases.enumerated() {
+            let entry = menu.addItem(withTitle: layout.title, action: #selector(switchLayout(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.tag = index
+            layoutItems.append(entry)
+        }
+        menu.addItem(.separator())
+        namesItem = menu.addItem(withTitle: "显示卡名", action: #selector(toggleNames), keyEquivalent: "")
+        detailsItem = menu.addItem(withTitle: "常显详细指标", action: #selector(toggleDetails), keyEquivalent: "")
+        namesItem?.target = self
+        detailsItem?.target = self
         item.menu=menu
+        panel.hasShadow = false
+        panel.animationBehavior = .none
+        observeGame()
+        refreshOverlay()
         panel.level = .floating
         panel.backgroundColor = .clear
         panel.isOpaque=false
@@ -94,6 +125,11 @@ struct Pack: View {
         }
     }
     func applicationWillTerminate(_ notification: Notification) {
+        pending?.cancel()
+        if let modifiers { NSEvent.removeMonitor(modifiers) }
+        if let mouseUp { NSEvent.removeMonitor(mouseUp) }
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
         if child?.isRunning == true { child?.terminate() }
         panel.orderOut(nil)
         if let icon { NSStatusBar.system.removeStatusItem(icon) }
@@ -102,35 +138,141 @@ struct Pack: View {
     @objc func manager() { NSWorkspace.shared.open(runtime.app) }
     @objc func toggle() {
         visible.toggle()
-        if visible, let last { show(last) } else { panel.orderOut(nil) }
+        refreshOverlay()
     }
+
+    @objc func switchLayout(_ sender: NSMenuItem) {
+        options.layout = DraftLayout.allCases[sender.tag]
+        refreshOverlay()
+    }
+
+    @objc func toggleNames() {
+        options.names.toggle()
+        refreshOverlay()
+    }
+
+    @objc func toggleDetails() {
+        pinned.toggle()
+        refreshOverlay()
+    }
+
     func receive(_ event: Event) {
         switch event.kind {
         case "offline":
             NSSound.beep()
-            icon?.button?.title=" 连接中断"
-            show(Event(kind:"offline",title:"游戏连接中断",footer:"正在等待重新连接",legend:nil,rows:[]))
+            icon?.button?.title = " 连接中断"
+            offline = true
         case "online":
-            icon?.button?.title=""
-            if let last, visible { show(last) } else { panel.orderOut(nil) }
-        case "pack":
-            last=event
-            if visible { show(event) }
-        default:
-            last=nil
+            icon?.button?.title = ""
+            offline = false
+        case "pack": last = event
+        default: last = nil
+        }
+        refreshOverlay()
+    }
+
+    // 游戏重新获得焦点时读取管理器保存的布局。菜单中的临时切换不写入配置。
+    @objc func workspaceChanged(_ notification: Notification) {
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == gamePID else {
             panel.orderOut(nil)
+            return
+        }
+        let saved = runtime.preferences.overlay
+        if saved != persisted {
+            persisted = saved
+            options = saved
+        }
+        refreshOverlay()
+        settle()
+    }
+
+    // 拖动、切换空间和全屏动画后补一次定位，不常驻轮询。
+    func settle() {
+        pending?.cancel()
+        pending = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            self?.refreshOverlay(onlyIfMoved: true)
         }
     }
-    func show(_ event: Event) {
-        let view=NSHostingView(rootView:Pack(state:event))
-        let screen=panel.screen?.visibleFrame ?? NSScreen.main!.visibleFrame
-        let size=view.fittingSize
-        let x = panel.isVisible ? panel.frame.minX : screen.maxX-size.width-22
-        let y = panel.isVisible ? panel.frame.maxY : screen.maxY-60
-        panel.contentView=view
+
+    func observeGame() {
+        let center = NSWorkspace.shared.notificationCenter
+        for notification in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification,
+                             NSWorkspace.didWakeNotification] {
+            center.addObserver(self, selector: #selector(workspaceChanged), name: notification, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(workspaceChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        // 仅在系统派发修饰键变化、鼠标释放事件时刷新，不监听文字输入。
+        modifiers = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] _ in
+            Task { @MainActor in self?.refreshOverlay() }
+        }
+        mouseUp = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.last != nil, self.visible,
+                      NSWorkspace.shared.frontmostApplication?.processIdentifier == self.gamePID else { return }
+                self.refreshOverlay(onlyIfMoved: true)
+                self.settle()
+            }
+        }
+    }
+
+    func refreshOverlay(onlyIfMoved: Bool = false) {
+        for entry in layoutItems {
+            entry.state = DraftLayout.allCases[entry.tag] == options.layout ? .on : .off
+        }
+        namesItem?.state = options.names ? .on : .off
+        detailsItem?.state = pinned ? .on : .off
+        guard visible, last != nil || offline,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == gamePID else {
+            panel.orderOut(nil)
+            return
+        }
+        let rect = GameWindow.frame(pid: gamePID)
+        if onlyIfMoved && panel.isVisible && gameRect == rect { return }
+        gameRect = rect
+        if offline {
+            showList(Event(kind:"offline",title:"游戏连接中断",footer:"正在等待重新连接",legend:nil,rows:[]))
+            return
+        }
+        guard let event = last, let rows = event.rows else { panel.orderOut(nil); return }
+        let slots = rows.map { options.originalOrder ? $0.packIndex : $0.slot }
+        guard options.layout != .list else { showList(event); return }
+        guard let rect else { panel.orderOut(nil); return }
+        guard let grid = DraftGrid(size: rect.size, slots: slots, options: options) else {
+            showList(Event(kind: event.kind, title: event.title,
+                           footer: "牌位不完整或超出窗口，已切换列表 · " + (event.footer ?? ""),
+                           legend: event.legend, rows: event.rows))
+            return
+        }
+        let expanded = pinned || NSEvent.modifierFlags.contains(.option)
+        let pair = event.pair
+        let badges = Badges(rows: rows, grid: grid, size: rect.size, names: options.names, expanded: expanded, pair: pair)
+        panel.ignoresMouseEvents = true
+        panel.isMovableByWindowBackground = false
+        let view = NSHostingView(rootView: badges)
+        view.sizingOptions = []
+        panel.contentView = view
+        panel.setFrame(rect, display: true)
+        panel.orderFrontRegardless()
+    }
+
+    func showList(_ event: Event) {
+        let view = NSHostingView(rootView: Pack(state: event))
+        let screen = NSScreen.screens.first { $0.frame.intersects(gameRect ?? .zero) }?.visibleFrame
+            ?? NSScreen.main!.visibleFrame
+        let size = view.fittingSize
+        let keep = panel.isVisible && !panel.ignoresMouseEvents && screen.intersects(panel.frame)
+        let x = keep ? panel.frame.minX : screen.maxX - size.width - 22
+        let y = keep ? panel.frame.maxY : screen.maxY - 60
+        panel.ignoresMouseEvents = false
+        panel.isMovableByWindowBackground = true
+        view.sizingOptions = []
+        panel.contentView = view
         panel.setFrame(NSRect(x:x,y:max(y-size.height,screen.minY),width:size.width,height:size.height),display:true)
         panel.orderFrontRegardless()
     }
+
 }
 
 let app=NSApplication.shared

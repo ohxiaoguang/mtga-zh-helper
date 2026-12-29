@@ -425,7 +425,39 @@ struct Dashboard: View {
                 Button("中文 → 英文") { convert("en") }
             }
         }
-        Section("轮抽悬浮窗") {
+        Section("轮抽覆盖层") {
+            Picker("显示方式", selection: $prefs.overlay.layout) {
+                ForEach(DraftLayout.allCases, id: \.self) { layout in
+                    Text(layout.title).tag(layout)
+                }
+            }
+            if prefs.overlay.layout != .list {
+                Toggle("在评分上方显示卡名", isOn: $prefs.overlay.names)
+                Picker("卡牌顺序", selection: $prefs.overlay.originalOrder) {
+                    Text("按游戏规则推算").tag(false)
+                    Text("日志原序").tag(true)
+                }
+                Text("首次使用建议打开卡名核对。顺序不符时可切换排序，仍不符请改用评分列表。")
+                    .font(.callout).foregroundStyle(.secondary)
+                DisclosureGroup("微调标签位置") {
+                    Stepper("水平偏移  \(prefs.overlay.offsetX) 点", value: $prefs.overlay.offsetX, in: -200...200, step: 2)
+                    Stepper("垂直偏移  \(prefs.overlay.offsetY) 点", value: $prefs.overlay.offsetY, in: -200...200, step: 2)
+                    Stepper("标签间距  \(prefs.overlay.spacing)%", value: $prefs.overlay.spacing, in: 75...125)
+                    HStack {
+                        Text("正值向右、向下移动。").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("还原位置") {
+                            prefs.overlay.offsetX = 0
+                            prefs.overlay.offsetY = 0
+                            prefs.overlay.spacing = 100
+                        }
+                    }
+                }
+                Text("按住 Option 展开详情。回到游戏即应用以上设置，也可在菜单栏临时切换。")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        Section("轮抽数据") {
             Toggle("17Lands 轮抽评分",isOn:$prefs.ratings)
             Toggle("进阶指标与色组对照",isOn:$prefs.advanced)
             Toggle("快抓使用真人轮抽数据",isOn:$prefs.premier)
@@ -461,7 +493,7 @@ struct Dashboard: View {
                 }
             }
             Toggle("掉线提醒",isOn:$prefs.disconnect)
-            Text("设置在下次启动游戏时生效。").foregroundStyle(.secondary)
+            Text("轮抽数据和游戏会话设置在下次启动游戏时生效。").foregroundStyle(.secondary)
         }
     }
 }

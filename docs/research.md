@@ -8,6 +8,8 @@
 - [1996Neil/mtga-chinese-updates](https://github.com/1996Neil/mtga-chinese-updates/tree/a2922de392bd8daf48b7283888ed476abee792c6) 的版本匹配、输入输出指纹、互斥锁、回滚和格式校验设计启发了本项目。其源码使用 MIT 许可，版权归 1996Neil。见[原许可](https://github.com/1996Neil/mtga-chinese-updates/blob/a2922de392bd8daf48b7283888ed476abee792c6/LICENSE)。
 - 旧版社区 Mac 手动补丁用于比较字体映射、静态图集和动态回退，未分发其文件。字体加载机制参考 [Unity TextCore](https://github.com/Unity-Technologies/UnityCsReference/tree/6000.3/Modules/TextCoreTextEngine)。
 
+- [17-buddy](https://github.com/ratek-20/17-buddy) 和 [MTGA WinRateOverlay](https://github.com/HaderaAine/MTGA_WinRateOverlayFrom17Lands) 提供按窗口尺寸布置标签和区分轮抽布局的思路。本项目使用 Swift 原生窗口和本机卡牌库排序字段独立实现。
+
 ## 数据与组件
 
 - [十七地](https://shiqidi.lenitatis.com/mod) 提供社区中文翻译。助手读取其[版本清单](https://package.lenitatis.com/version.json)，只取所需的两份数据，不运行 Windows MOD。感谢翻译、校对及维护者。

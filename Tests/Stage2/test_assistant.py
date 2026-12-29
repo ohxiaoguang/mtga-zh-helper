@@ -76,7 +76,8 @@ class SessionTests(unittest.TestCase):
     def test_group_fast_draft(self):
         event=a.Monitor().parse('{"EventName":"QuickDraft_FIN","PackCards":"1,2"}')
         with patch.object(a,"ratings",return_value=({},False)) as fetch:
-            a.render(event,self.cards,{"premier":True,"group":"top","colors":"WG"},True)
+            result=a.render(event,self.cards,{"premier":True,"group":"top","colors":"WG"},True)
+            self.assertEqual(result["pair"],"WG")
             self.assertEqual(fetch.call_args_list[0].args,("FIN","PremierDraft","top"))
             self.assertEqual(fetch.call_args_list[1].args,("FIN","PremierDraft","all","WG"))
 

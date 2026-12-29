@@ -273,7 +273,8 @@ def render(event,table,prefs,with_scores):
                          score=rank(score,paired,advanced)))
     rows.sort(key=lambda r:r["score"],reverse=True)
     legend=("GIH WR    IWD    ATA"+("    "+color if color else "")) if advanced else "GIH WR"
-    return dict(kind="pack",title=title,footer=footer,rows=rows,legend=legend if prefs.get("ratings",True) else "")
+    return dict(kind="pack",title=title,footer=footer,rows=rows,pair=color if advanced and color else None,
+                legend=legend if prefs.get("ratings",True) else "")
 
 
 def lines(file):
