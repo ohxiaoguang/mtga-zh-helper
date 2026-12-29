@@ -10,6 +10,9 @@ trap 'rm -rf "$tmp"' EXIT
 swift build -c release
 scripts/package.sh "$tmp/image" "$version"
 contents="$tmp/image/$name.app/Contents"
+swiftc -F "$contents/Frameworks" -Xlinker -rpath -Xlinker "$contents/Frameworks" \
+    scripts/verify-updater.swift -o "$tmp/verify-updater"
+HOME="$tmp/home" "$tmp/verify-updater" "$tmp/image/$name.app"
 for binary in "$contents"/MacOS/*; do
     lipo "$binary" -verify_arch arm64
 done

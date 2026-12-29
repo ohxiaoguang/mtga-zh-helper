@@ -29,6 +29,7 @@ if [ "$out" != .local ]; then
     plutil -insert SUFeedURL -string 'https://github.com/ohxiaoguang/mtga-zh-helper/releases/latest/download/appcast.xml' "$plist"
     plutil -insert SUPublicEDKey -string "$(cat config/sparkle.pub)" "$plist"
     plutil -insert SURequireSignedFeed -bool YES "$plist"
+    plutil -insert SUVerifyUpdateBeforeExtraction -bool YES "$plist"
     plutil -insert SURequireFeedBundleIdentifier -bool YES "$plist"
     plutil -insert SUEnableAutomaticChecks -bool YES "$plist"
     plutil -insert SUAllowsAutomaticUpdates -bool NO "$plist"
