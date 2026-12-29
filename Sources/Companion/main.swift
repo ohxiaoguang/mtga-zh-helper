@@ -51,7 +51,6 @@ struct Pack: View {
     var visible = true
     var gamePID: pid_t = 0
     var gameRect: CGRect?
-    let hover = BadgeHover()
     var detector = DraftLayoutDetector()
     var displayedLayout: DraftLayout?
     var modifiers, mouseUp: Any?
@@ -134,7 +133,6 @@ struct Pack: View {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
         if child?.isRunning == true { child?.terminate() }
-        hover.stop()
         panel.orderOut(nil)
         if let icon { NSStatusBar.system.removeStatusItem(icon) }
     }
@@ -178,7 +176,6 @@ struct Pack: View {
     // 游戏重新获得焦点时读取管理器保存的布局。菜单中的临时切换不写入配置。
     @objc func workspaceChanged(_ notification: Notification) {
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == gamePID else {
-            hover.stop()
             panel.orderOut(nil)
             return
         }
@@ -231,7 +228,6 @@ struct Pack: View {
         detailsItem?.state = pinned ? .on : .off
         guard visible, last != nil || offline,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == gamePID else {
-            hover.stop()
             panel.orderOut(nil)
             return
         }
@@ -243,7 +239,6 @@ struct Pack: View {
             layoutItems.first?.title = "自动检测 · " + (detected?.title ?? "未确定，暂用 8 列")
         }
         if onlyIfMoved && panel.isVisible && gameRect == rect && displayedLayout == resolved.layout { return }
-        hover.stop()
         displayedLayout = resolved.layout
         gameRect = rect
         if offline {
@@ -262,8 +257,7 @@ struct Pack: View {
         }
         let expanded = pinned || NSEvent.modifierFlags.contains(.option)
         let pair = event.pair
-        if !NSEvent.modifierFlags.contains(.option) { hover.start(grid: grid, frame: rect) }
-        let badges = Badges(hover: hover, rows: rows, grid: grid, size: rect.size, names: options.names, expanded: expanded, pair: pair)
+        let badges = Badges(rows: rows, grid: grid, size: rect.size, names: options.names, expanded: expanded, pair: pair)
         panel.ignoresMouseEvents = true
         panel.isMovableByWindowBackground = false
         let view = NSHostingView(rootView: badges)

@@ -25,8 +25,7 @@ public struct DraftOptions: Codable, Equatable, Sendable {
 
 public struct DraftGrid {
     public let width: CGFloat
-    public let centers: [CGPoint]
-    private let step: CGSize
+    public let bottomAnchors: [CGPoint]
 
     // 相对游戏内容区左上角定位，单位为系统点。底部牌库以 2560 × 1440 截图为基准。
     public init?(size: CGSize, slots: [Int?], options: DraftOptions) {
@@ -39,32 +38,20 @@ public struct DraftGrid {
         let pitch = (bottom ? 213.3 : 261) * scale * CGFloat(options.spacing) / 100
         let rowHeight = (bottom ? 267 : 360) * scale * CGFloat(options.spacing) / 100
         let centerX = size.width / 2 - (bottom ? 7 : 320) * scale + CGFloat(options.offsetX)
-        let top = size.height / 2 - (bottom ? 405 : 297) * scale + CGFloat(options.offsetY)
+        // 标签底边对齐第一排牌的下沿，展开详情时向上增长。间距微调只改变后续行距。
+        let firstBottom = (bottom ? 478 : 663) * scale + CGFloat(options.offsetY)
         let badgeWidth = min(148, pitch * 0.86)
         guard badgeWidth >= 44 else { return nil }
         var points: [CGPoint] = []
         for case let slot? in slots {
             let x = centerX + (CGFloat(slot % columns) - CGFloat(columns - 1) / 2) * pitch
-            let y = top + CGFloat(slot / columns) * rowHeight
+            let y = firstBottom + CGFloat(slot / columns) * rowHeight
             guard x >= badgeWidth / 2, x <= size.width - badgeWidth / 2,
-                  y >= 36, y <= size.height - 36 else { return nil }
+                  y >= 36, y <= size.height - 2 else { return nil }
             points.append(CGPoint(x: x, y: y))
         }
-        centers = points
+        bottomAnchors = points
         width = badgeWidth
-        step = CGSize(width: pitch, height: rowHeight)
-    }
-
-    // 评分位于插画上，牌面向下延伸更多。放大牌可能向两侧展开，预留相邻列。
-    public func hoverConflicts(at point: CGPoint) -> Set<Int> {
-        guard let card = centers.first(where: {
-            abs(point.x - $0.x) <= step.width * 0.46 &&
-            (-0.34...0.62).contains((point.y - $0.y) / step.height)
-        }) else { return [] }
-        return Set(centers.indices.filter {
-            abs(centers[$0].x - card.x) <= step.width * 1.6 &&
-            abs(centers[$0].y - card.y) <= step.height * 1.25
-        })
     }
 
     // 窗口服务器以主屏左上角为原点，AppKit 以主屏左下角为原点。
