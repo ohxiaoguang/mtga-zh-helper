@@ -171,20 +171,20 @@ def include_font(tx):
     tx.targets["font"] = SHARED
 
 
-def prepare_originals(version, targets, before, simulate):
+def prepare_originals(version, targets, before, simulate, output):
     require((version["build"],version["version"]) == (BUILD,VERSION)
             and fingerprint(DATA/"resources.assets") == RESOURCE_HASH,
             "该版本的字体资源尚未验证，未修改游戏")
     require(before["font"] in (SHASH,DYNAMIC_HASH), "无法识别字体文件，未修改游戏")
     if location(version).exists():
-        return originals(version, SHASH)
+        return originals(version, SHASH, output=output)
     pair = {k:before[k] for k in KEYS}
     source = dict(targets) if pair == original_pair(version) else baseline(version)
     source["font"] = SHARED if before["font"] == SHASH else BASE/"dynamic/original"
     if simulate:
         require(pair_hash(source)==dict(original_pair(version), font=SHASH), "原版文件不匹配")
         return source
-    return originals(version, SHASH, source)
+    return originals(version, SHASH, source, output=output)
 
 
 def make_font(source, dest):
@@ -247,9 +247,11 @@ def transaction(action, expected=None, simulate=False):
         if action != "restore":
             require(subprocess.run([HELPER,"--fonts"], timeout=10).returncode == 0,
                     "系统未启用冬青黑体 W3 和 W6，请在字体册中确认。")
-        raw = prepare_originals(version,tx.targets,before,simulate)
         with tempfile.TemporaryDirectory(dir=STATE) as tmp:
             folder = Path(tmp)
+            output = folder/"originals"
+            output.mkdir()
+            raw = prepare_originals(version,tx.targets,before,simulate,output)
             sha = ""
             if action == "restore":
                 src = raw

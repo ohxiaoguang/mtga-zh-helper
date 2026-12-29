@@ -20,9 +20,16 @@ class OriginalsTests(unittest.TestCase):
             k:dict(sha256=fingerprint(self.sources[k])) for k in ("card","ui")})
 
     def test_reuse_and_isolation(self):
-        saved = store.originals(self.version,self.font,self.sources)
+        output = self.root/"raw"
+        output.mkdir()
+        saved = store.originals(self.version,self.font,self.sources,output=output)
         self.sources["ui"].write_bytes(b"changed")
-        self.assertEqual(store.originals(self.version,self.font,self.sources),saved)
+        folder = store.location(self.version)
+        self.assertFalse((folder/store.NAMES["ui"]).exists())
+        restored = self.root/"restored"
+        restored.mkdir()
+        second = store.originals(self.version,self.font,self.sources,output=restored)
+        self.assertEqual({k:p.read_bytes() for k,p in second.items()}, {k:k.encode() for k in store.NAMES})
         self.assertEqual(saved["ui"].read_bytes(),b"ui")
         for field in ("build","version"):
             with self.assertRaises(ValueError):
@@ -34,10 +41,11 @@ class OriginalsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             store.originals(self.version,"wrong",self.sources)
         self.assertFalse(store.location(self.version).exists())
-        saved = store.originals(self.version,self.font,self.sources)
-        saved["font"].chmod(0o600)
-        saved["font"].write_bytes(b"damaged")
-        with self.assertRaises(ValueError):
+        store.originals(self.version,self.font,self.sources)
+        archive = store.location(self.version)/(store.NAMES["font"]+".gz")
+        archive.chmod(0o600)
+        archive.write_bytes(b"damaged")
+        with self.assertRaises(OSError):
             store.originals(self.version,self.font,self.sources)
 
     def test_interrupted_three_file_commit(self):
