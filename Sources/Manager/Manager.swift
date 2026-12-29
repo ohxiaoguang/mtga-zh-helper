@@ -432,6 +432,10 @@ struct Dashboard: View {
                 }
             }
             if prefs.overlay.layout != .list {
+                if prefs.overlay.layout == .automatic {
+                    Text("只读游戏布局偏好。无法判断时暂用八列，若未跟随切换，请手动选择。")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 Toggle("在评分上方显示卡名", isOn: $prefs.overlay.names)
                 Picker("卡牌顺序", selection: $prefs.overlay.originalOrder) {
                     Text("按游戏规则推算").tag(false)

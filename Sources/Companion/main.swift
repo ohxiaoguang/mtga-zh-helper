@@ -51,6 +51,8 @@ struct Pack: View {
     var visible = true
     var gamePID: pid_t = 0
     var gameRect: CGRect?
+    var detector = DraftLayoutDetector()
+    var displayedLayout: DraftLayout?
     var modifiers, mouseUp: Any?
     var pending: Task<Void, Never>?
     var options = DraftOptions(), persisted = DraftOptions()
@@ -219,6 +221,7 @@ struct Pack: View {
 
     func refreshOverlay(onlyIfMoved: Bool = false) {
         for entry in layoutItems {
+            entry.title = DraftLayout.allCases[entry.tag].title
             entry.state = DraftLayout.allCases[entry.tag] == options.layout ? .on : .off
         }
         namesItem?.state = options.names ? .on : .off
@@ -229,7 +232,14 @@ struct Pack: View {
             return
         }
         let rect = GameWindow.frame(pid: gamePID)
-        if onlyIfMoved && panel.isVisible && gameRect == rect { return }
+        var resolved = options
+        if options.layout == .automatic, last != nil, !offline {
+            let detected = detector.readGameLayout()
+            resolved.layout = detected ?? .bottom
+            layoutItems.first?.title = "自动检测 · " + (detected?.title ?? "未确定，暂用 8 列")
+        }
+        if onlyIfMoved && panel.isVisible && gameRect == rect && displayedLayout == resolved.layout { return }
+        displayedLayout = resolved.layout
         gameRect = rect
         if offline {
             showList(Event(kind:"offline",title:"游戏连接中断",footer:"正在等待重新连接",legend:nil,rows:[]))
@@ -239,7 +249,7 @@ struct Pack: View {
         let slots = rows.map { options.originalOrder ? $0.packIndex : $0.slot }
         guard options.layout != .list else { showList(event); return }
         guard let rect else { panel.orderOut(nil); return }
-        guard let grid = DraftGrid(size: rect.size, slots: slots, options: options) else {
+        guard let grid = DraftGrid(size: rect.size, slots: slots, options: resolved) else {
             showList(Event(kind: event.kind, title: event.title,
                            footer: "牌位不完整或超出窗口，已切换列表 · " + (event.footer ?? ""),
                            legend: event.legend, rows: event.rows))

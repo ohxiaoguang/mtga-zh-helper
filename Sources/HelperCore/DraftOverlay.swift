@@ -2,9 +2,10 @@ import CoreGraphics
 import Foundation
 
 public enum DraftLayout: String, Codable, Sendable, CaseIterable {
-    case bottom, right, list
+    case automatic, bottom, right, list
     public var title: String {
         switch self {
+        case .automatic: "自动检测 · 实验性"
         case .bottom: "牌库在下方 · 8 列"
         case .right: "牌库在右侧 · 5 列"
         case .list: "评分列表"
@@ -30,7 +31,7 @@ public struct DraftGrid {
     public init?(size: CGSize, slots: [Int?], options: DraftOptions) {
         let bottom = options.layout == .bottom
         let columns = bottom ? 8 : 5
-        guard options.layout != .list, size.width >= 640, size.height >= 360,
+        guard options.layout != .list, options.layout != .automatic, size.width >= 640, size.height >= 360,
               (1...(bottom ? 16 : 15)).contains(slots.count),
               slots.compactMap({ $0 }).sorted() == Array(slots.indices) else { return nil }
         let scale = size.height / 1440
