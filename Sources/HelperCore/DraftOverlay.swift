@@ -26,6 +26,7 @@ public struct DraftOptions: Codable, Equatable, Sendable {
 public struct DraftGrid {
     public let width: CGFloat
     public let centers: [CGPoint]
+    private let step: CGSize
 
     // 相对游戏内容区左上角定位，单位为系统点。底部牌库以 2560 × 1440 截图为基准。
     public init?(size: CGSize, slots: [Int?], options: DraftOptions) {
@@ -51,6 +52,19 @@ public struct DraftGrid {
         }
         centers = points
         width = badgeWidth
+        step = CGSize(width: pitch, height: rowHeight)
+    }
+
+    // 评分位于插画上，牌面向下延伸更多。放大牌可能向两侧展开，预留相邻列。
+    public func hoverConflicts(at point: CGPoint) -> Set<Int> {
+        guard let card = centers.first(where: {
+            abs(point.x - $0.x) <= step.width * 0.46 &&
+            (-0.34...0.62).contains((point.y - $0.y) / step.height)
+        }) else { return [] }
+        return Set(centers.indices.filter {
+            abs(centers[$0].x - card.x) <= step.width * 1.6 &&
+            abs(centers[$0].y - card.y) <= step.height * 1.25
+        })
     }
 
     // 窗口服务器以主屏左上角为原点，AppKit 以主屏左下角为原点。

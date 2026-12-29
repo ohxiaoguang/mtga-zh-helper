@@ -1,7 +1,48 @@
 import SwiftUI
 import HelperCore
 
+@MainActor
+final class BadgeHover: ObservableObject {
+    @Published private(set) var hidden: Set<Int> = []
+    private var target: Set<Int> = []
+    private var delay: Task<Void, Never>?
+    private var monitor: Any?
+
+    func start(grid: DraftGrid, frame: CGRect) {
+        stop()
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
+            Task { @MainActor in self?.update(grid: grid, frame: frame) }
+        }
+        update(grid: grid, frame: frame)
+    }
+
+    private func update(grid: DraftGrid, frame: CGRect) {
+        guard monitor != nil else { return }
+        let mouse = NSEvent.mouseLocation
+        let local = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
+        let next = grid.hoverConflicts(at: local)
+        guard next != target else { return }
+        target = next
+        delay?.cancel()
+        if !hidden.isEmpty { hidden = [] }
+        guard !next.isEmpty else { return }
+        delay = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+            self?.hidden = next
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        delay?.cancel()
+        target = []
+        if !hidden.isEmpty { hidden = [] }
+    }
+}
+
 struct Badges: View {
+    @ObservedObject var hover: BadgeHover
     let rows: [Item]
     let grid: DraftGrid
     let size: CGSize
@@ -13,7 +54,9 @@ struct Badges: View {
         ZStack(alignment: .topLeading) {
             Color.clear
             ForEach(rows.indices, id: \.self) { index in
-                badge(rows[index]).position(grid.centers[index])
+                if !hover.hidden.contains(index) {
+                    badge(rows[index]).position(grid.centers[index])
+                }
             }
         }
         .frame(width: size.width, height: size.height)

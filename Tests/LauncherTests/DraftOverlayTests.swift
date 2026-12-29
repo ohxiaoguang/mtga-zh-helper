@@ -34,6 +34,21 @@ final class DraftOverlayTests: XCTestCase {
                                slots: Array(0..<8), options: DraftOptions()))
     }
 
+    func testHoverUsesCardPositionsAndClearsOutside() throws {
+        var options = DraftOptions()
+        options.offsetX = 30
+        options.spacing = 95
+        let size = CGSize(width: 1440, height: 900)
+        let grid = try XCTUnwrap(DraftGrid(size: size, slots: [8,1,2,3,4,5,6,7,0,9], options: options))
+        XCTAssertEqual(grid.hoverConflicts(at: grid.centers[8]), [0,1,8,9])
+        XCTAssertEqual(grid.hoverConflicts(at: grid.centers[7]), [6,7])
+        XCTAssertTrue(grid.hoverConflicts(at: .zero).isEmpty)
+        XCTAssertTrue(grid.hoverConflicts(at: CGPoint(x: grid.centers[7].x, y: grid.centers[0].y)).isEmpty)
+        options.layout = .right
+        let right = try XCTUnwrap(DraftGrid(size: size, slots: Array(0..<15), options: options))
+        XCTAssertEqual(right.hoverConflicts(at: right.centers[14]), [8,9,13,14])
+    }
+
     func testFiveColumnsAndOffsets() throws {
         var options = DraftOptions()
         options.layout = .right
