@@ -1,7 +1,9 @@
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+
+from scripts import maintenance
 
 from scripts.stage2 import originals as store
 from scripts.stage2.storage import fingerprint
@@ -47,6 +49,82 @@ class OriginalsTests(unittest.TestCase):
         archive.write_bytes(b"damaged")
         with self.assertRaises(OSError):
             store.originals(self.version,self.font,self.sources)
+
+    def legacy(self, version):
+        folder = store.location(version)
+        folder.mkdir(parents=True)
+        hashes = {}
+        for k,name in store.NAMES.items():
+            (folder/name).write_bytes(self.sources[k].read_bytes())
+            hashes[k] = fingerprint(self.sources[k])
+        store.save(folder/"manifest.json", dict(build=version["build"],version=version["version"],sha256=hashes))
+        return folder
+
+    def test_migrate_and_prune(self):
+        self.assertEqual(store.backup_bytes(), 0)
+        current = self.legacy(self.version)
+        old = self.legacy(dict(self.version, build="41"))
+        other = dict(self.version,version="1.1")
+        store.originals(other,self.font,self.sources)
+        self.assertEqual(store.originals(self.version,self.font)["ui"].read_bytes(),b"ui")
+        self.assertIn("清理 2 套",store.cleanup(self.version,self.font,lambda:None))
+        self.assertFalse(old.exists())
+        self.assertFalse(store.location(other).exists())
+        self.assertEqual(store.backup_bytes(),sum(p.stat().st_size for p in current.iterdir()))
+        self.assertTrue((current/(store.NAMES["font"]+".gz")).exists())
+        output = self.root/"output"
+        output.mkdir()
+        restored = store.originals(self.version,self.font,output=output)
+        self.assertEqual(restored["font"].read_bytes(),b"font")
+        self.assertIn("清理 0 套",store.cleanup(self.version,self.font,lambda:None))
+
+    def test_fail_closed(self):
+        old = self.legacy(dict(self.version, build="41"))
+        with self.assertRaises(ValueError):
+            store.cleanup(self.version,self.font,lambda:None)
+        current = self.legacy(self.version)
+        def stop():
+            raise RuntimeError("游戏状态变化")
+        with self.assertRaises(RuntimeError):
+            store.cleanup(self.version,self.font,stop)
+        self.assertTrue((current/store.NAMES["ui"]).exists())
+        (current/store.NAMES["ui"]).write_bytes(b"bad")
+        with self.assertRaises(ValueError):
+            store.cleanup(self.version,self.font,lambda:None)
+        self.assertTrue(old.exists())
+
+    def test_preserve_unknown_and_prune_hotfix(self):
+        store.originals(self.version,self.font,self.sources)
+        extra = self.legacy(dict(self.version, build="41"))
+        (extra/"extra").write_bytes(b"keep")
+        damaged = self.legacy(dict(self.version, build="40"))
+        (damaged/store.NAMES["card"]).write_bytes(b"bad")
+        link = store.BACKUPS/"39"
+        link.symlink_to(extra.parent.parent)
+        self.sources["ui"].write_bytes(b"new")
+        hotfix = dict(self.version,files=dict(self.version["files"],ui=dict(sha256=fingerprint(self.sources["ui"]))))
+        store.originals(hotfix,self.font,self.sources)
+        self.assertIn("跳过 2 套",store.cleanup(hotfix,self.font,lambda:None))
+        self.assertFalse(store.location(self.version).exists())
+        self.assertTrue(store.location(hotfix).exists())
+        self.assertTrue(link.is_symlink())
+        self.assertTrue(damaged.exists())
+        self.assertTrue((extra/"extra").exists())
+
+    def test_cleanup_after_install_and_pending_guard(self):
+        old = self.legacy(dict(self.version, build="41"))
+        store.originals(self.version,self.font,self.sources)
+        tx = Mock(targets=self.sources)
+        expected = maintenance.pair_hash(tx.targets)
+        with patch.multiple(maintenance,BUILD="42",VERSION="1.2",SHASH=self.font), \
+             patch.object(maintenance,"pending",return_value=[]) as pending, \
+             patch.object(maintenance,"font_pending",return_value=False):
+            pending.return_value = ["pending"]
+            self.assertIn("清理未完成",maintenance.installed_message(tx,self.version,expected))
+            self.assertTrue(old.exists())
+            pending.return_value = []
+            self.assertIn("清理 1 套",maintenance.installed_message(tx,self.version,expected))
+            self.assertFalse(old.exists())
 
     def test_interrupted_three_file_commit(self):
         fixture = test_install.InstallTests()

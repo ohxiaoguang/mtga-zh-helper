@@ -11,7 +11,7 @@ import time
 
 from .stage2.inputs import ROOT, SOURCE, extract, metadata, require
 from .stage2.install import Installation, OUTPUT
-from .stage2.originals import location, originals
+from .stage2.originals import backup_bytes, cleanup, location, originals
 from .font_experiment import SHARED, SHASH, BASE, DATA, BUILD, VERSION
 from .font_uniform import DYNAMIC_HASH, RESOURCE_HASH
 from .stage2.inventory import paths, resource_files, original_pair
@@ -129,7 +129,11 @@ def status():
         recovery = "font-recover" if (BASE/"dynamic/pending.json").is_file() else "manual"
     elif pending():
         recovery = "recover"
-    return dict(mode=mode, font=font, recovery=recovery, game=str(GAME), version=steam["version"],build=steam["build"],
+    try:
+        usage = backup_bytes()
+    except (OSError, ValueError):
+        usage = None
+    return dict(backupBytes=usage, mode=mode, font=font, recovery=recovery, game=str(GAME), version=steam["version"],build=steam["build"],
                 state="需要恢复" if recovery else
                     "部分汉化" if mixed else "未知版本" if current is None else "已汉化" if current else "原版",
                 installed=current or "",latest=latest,
@@ -197,6 +201,26 @@ def make_font(source, dest):
     return dest
 
 
+def clean_backups(tx, version, expected):
+    def guard():
+        tx.guard()
+        require(not pending() and not font_pending(), "存在未恢复事务，停止清理")
+        require(pair_hash(tx.targets) == expected, "游戏文件发生变化，停止清理")
+
+    require((version["build"],version["version"]) == (BUILD,VERSION)
+            and expected["font"] in (SHASH,DYNAMIC_HASH), "当前版本或字体未识别，停止清理")
+    guard()
+    return cleanup(version, SHASH, guard)
+
+
+def installed_message(tx, version, after):
+    try:
+        return "已安装中文文字和字体。" + clean_backups(tx, version, after)
+    except Exception:
+        # 安装事务已经提交，清理失败不应触发回滚或误报安装失败。
+        return "已安装中文文字和字体。备份清理未完成，请在设置中重试。"
+
+
 def transaction(action, expected=None, simulate=False):
     with maintenance_lock() as lock:
         require_stopped()
@@ -239,6 +263,9 @@ def transaction(action, expected=None, simulate=False):
             require(current, "请先安装汉化")
         include_font(tx)
         before["font"] = fingerprint(SHARED)
+        if action == "cleanup":
+            require(not mixed, "请先修复不完整的汉化")
+            return clean_backups(tx, version, before)
         if action == "restore" and current == "" and before["font"] == SHASH:
             return "已是原版"
         size = sum(p.stat().st_size for p in tx.targets.values())
@@ -276,13 +303,13 @@ def transaction(action, expected=None, simulate=False):
             save(journal_plan,dict(version=version,before=before,output=after))
             tx.before,tx.output,tx.sources = before,after,src
             tx.apply()
-            return "已恢复原版文字和字体" if action=="restore" else "已安装中文文字和字体"
+            return "已恢复原版文字和字体" if action=="restore" else installed_message(tx, version, after)
 
 
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument("action",choices=["status","check","update","repair","restore","recover","simulate","font","font-recover"])
+    parser.add_argument("action",choices=["status","check","cleanup","update","repair","restore","recover","simulate","font","font-recover"])
     parser.add_argument("expected",nargs="?")
     args=parser.parse_args()
     STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
