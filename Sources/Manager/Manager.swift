@@ -438,6 +438,8 @@ struct Dashboard: View {
             }
             Text("牌面显示所选指标，列表按该指标排序。平均抓位越小，通常越早被选。")
                 .font(.callout).foregroundStyle(.secondary)
+            Text("按住 Shift 暂时隐藏覆盖层，松开恢复。")
+                .font(.callout).foregroundStyle(.secondary)
             if prefs.overlay.layout != .list {
                 if prefs.overlay.layout == .automatic {
                     Text("只读游戏布局偏好。无法判断时暂用八列，若未跟随切换，请手动选择。")

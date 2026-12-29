@@ -67,3 +67,16 @@ public struct DraftGrid {
                width: window.width, height: window.height - titleBar)
     }
 }
+
+// 临时隐藏不修改菜单中的显示开关或常显详情设置。
+public enum DraftDisplay: Equatable {
+    case hidden, normal, expanded
+
+    public init(visible: Bool, pinned: Bool, shift: Bool, option: Bool) {
+        if !visible || shift {
+            self = .hidden
+        } else {
+            self = pinned || option ? .expanded : .normal
+        }
+    }
+}

@@ -80,6 +80,17 @@ final class DraftOverlayTests: XCTestCase {
         XCTAssertNil(DraftGrid(size: size, slots: Array(0..<16), options: options))
     }
 
+    func testTemporaryHideOverridesDetailsAndRespectsMenu() {
+        for pinned in [true, false] {
+            for option in [true, false] {
+                XCTAssertEqual(DraftDisplay(visible: true, pinned: pinned, shift: true, option: option), .hidden)
+                XCTAssertEqual(DraftDisplay(visible: true, pinned: pinned, shift: false, option: option),
+                               pinned || option ? .expanded : .normal)
+                XCTAssertEqual(DraftDisplay(visible: false, pinned: pinned, shift: false, option: option), .hidden)
+            }
+        }
+    }
+
     func testMetricSelectionAndLegacySettings() throws {
         let old = Data(#"{"layout":"right","names":true,"originalOrder":false,"spacing":103,"offsetX":4,"offsetY":8}"#.utf8)
         var options = try JSONDecoder().decode(DraftOptions.self, from: old)

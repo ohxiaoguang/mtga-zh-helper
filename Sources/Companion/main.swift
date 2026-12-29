@@ -253,7 +253,10 @@ struct Pack: View {
         }
         namesItem?.state = options.names ? .on : .off
         detailsItem?.state = pinned ? .on : .off
-        guard visible, last != nil || offline,
+        let flags = NSEvent.modifierFlags
+        let display = DraftDisplay(visible: visible, pinned: pinned,
+                                   shift: flags.contains(.shift), option: flags.contains(.option))
+        guard display != .hidden, last != nil || offline,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == gamePID else {
             panel.orderOut(nil)
             return
@@ -282,7 +285,7 @@ struct Pack: View {
                            legend: event.legend, rows: event.rows))
             return
         }
-        let expanded = pinned || NSEvent.modifierFlags.contains(.option)
+        let expanded = display == .expanded
         let pair = event.pair
         let badges = Badges(metric: options.metric, rows: rows, grid: grid, size: rect.size, names: options.names, expanded: expanded, pair: pair)
         panel.ignoresMouseEvents = true
