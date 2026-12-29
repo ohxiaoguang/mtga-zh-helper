@@ -126,6 +126,33 @@ class OriginalsTests(unittest.TestCase):
             self.assertIn("清理 1 套",maintenance.installed_message(tx,self.version,expected))
             self.assertFalse(old.exists())
 
+    def test_restore_three_files_from_archive(self):
+        fixture = test_install.InstallTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        tx = fixture.tx
+        font = fixture.game/"MTGA.app/Contents/font"
+        font.write_bytes(b"original")
+        resources = font.parent/"resources.assets"
+        resources.write_bytes(b"resources")
+        self.enterContext(patch("scripts.font_uniform.RESOURCE_HASH",fingerprint(resources)))
+        tx.targets["font"] = font
+        tx.sources["font"] = self.sources["font"]
+        tx.before["font"] = fingerprint(font)
+        tx.output = dict(tx.output,font=self.font)
+        version = maintenance.identity(tx.steam,tx.files)
+        store.originals(version,tx.before["font"],tx.targets)
+        tx.apply()
+        fixture.clean(tx.output)
+        restore = fixture.fresh()
+        restore.targets["font"] = font
+        restore.before,restore.output = tx.output,tx.before
+        output = self.root/"restored"
+        output.mkdir()
+        restore.sources = store.originals(version,tx.before["font"],output=output)
+        restore.apply()
+        fixture.clean(tx.before)
+
     def test_interrupted_three_file_commit(self):
         fixture = test_install.InstallTests()
         fixture.setUp()

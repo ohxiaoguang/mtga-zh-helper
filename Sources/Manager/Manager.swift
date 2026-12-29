@@ -81,6 +81,7 @@ struct Dashboard: View {
         guard !busy else { return }
         busy = true
         notice = command == "update" ? "正在下载、合并和核验，请等待完成…" : "正在检查…"
+        if command == "cleanup" { notice = "正在校验并压缩当前备份、清理旧备份…" }
         let target = command == "status" ? runtime.game : (status?.game ?? runtime.game)
         var chosen = runtime
         chosen.selected = target
@@ -93,7 +94,7 @@ struct Dashboard: View {
                 if command == "status" { status = nil }
                 else if command != "check" { status = await Task.detached { worker.run(["status"]) }.value }
             } else if let message = result.message {
-                notice = ["repair","update","restore","font","recover","font-recover"].contains(command) ? "操作完成" : message
+                notice = message
                 status = await Task.detached { worker.run(["status"]) }.value
             } else {
                 status = result
@@ -145,7 +146,7 @@ struct Dashboard: View {
     func logText() -> String {
         let file = local.appendingPathComponent("updates/events.jsonl")
         let lines = (try? String(contentsOf: file, encoding: .utf8))?.split(separator:"\n") ?? []
-        let names = ["update":"安装或更新","check":"检查版本","restore":"恢复数据库","recover":"修复上次操作","repair":"修复汉化","font":"安装字体","font-recover":"修复字体","simulate":"模拟重建"]
+        let names = ["cleanup":"清理旧备份","update":"安装或更新","check":"检查版本","restore":"恢复数据库","recover":"修复上次操作","repair":"修复汉化","font":"安装字体","font-recover":"修复字体","simulate":"模拟重建"]
         var rows: [String] = []
         for line in lines.suffix(50).reversed() {
             guard let obj = try? JSONDecoder().decode([String:String].self, from: Data(line.utf8)) else { continue }
@@ -183,6 +184,7 @@ struct Dashboard: View {
     func request(_ task: String) { action = task; confirm = true }
     var confirmation: String {
         switch action {
+        case "cleanup": return "压缩当前备份并清理旧备份？"
         case "restore": return "恢复原版文字和字体？"
         case "recover": return "修复上次未完成的操作？"
         case "repair": return "修复不完整的汉化？"
@@ -261,7 +263,11 @@ struct Dashboard: View {
             Button("取消",role:.cancel) {}
             Button("继续") { refresh(action) }
         } message: {
-            Text("请先退出游戏。助手会核对并备份原版文字和字体，再替换游戏资源。修改字体可能影响原厂签名，助手不会重新签名游戏。\n" + (status?.game ?? ""))
+            if action == "cleanup" {
+                Text("请先退出游戏。助手会保留当前游戏版本和资源对应的备份，永久删除其他已验证的旧备份。清理后无法用这些备份恢复旧版游戏。")
+            } else {
+                Text("请先退出游戏。助手会核对并备份原版文字和字体，再替换游戏资源。安装成功后自动清理旧备份。修改字体可能影响原厂签名，助手不会重新签名游戏。\n" + (status?.game ?? ""))
+            }
         }
     }
 
@@ -311,6 +317,16 @@ struct Dashboard: View {
             if let game = status?.game {
                 Button("打开游戏目录") { NSWorkspace.shared.open(URL(fileURLWithPath:game)) }
             }
+        }
+        Section("原版备份") {
+            LabeledContent("备份总大小", value: status?.backupBytes.map {
+                ByteCountFormatter.string(fromByteCount: $0, countStyle: .file)
+            } ?? "—")
+            Text("安装成功后自动保留当前版本的压缩备份。手动清理也会压缩当前版本的旧格式备份。")
+                .font(.callout).foregroundStyle(.secondary)
+            Button("清理旧备份…") { request("cleanup") }
+                .disabled((status?.backupBytes ?? 0) == 0 || status?.recovery != nil ||
+                          !["原版", "已汉化"].contains(status?.state ?? ""))
             Button("打开原版备份目录") {
                 if !NSWorkspace.shared.open(runtime.backups) { notice = "首次安装汉化时会自动创建原版备份。" }
             }

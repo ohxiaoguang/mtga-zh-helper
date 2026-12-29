@@ -19,6 +19,7 @@ public struct Preferences: Codable, Sendable, Equatable {
 
 public struct Reply: Decodable, Sendable {
     public var font, recovery, mode, state, installed, latest, version, build, game, date, message, error: String?
+    public var backupBytes: Int64?
     public var update: Bool?
     public init(error: String) { self.error = error }
 }

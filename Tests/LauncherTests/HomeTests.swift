@@ -2,6 +2,13 @@ import XCTest
 import HelperCore
 
 final class HomeTests: XCTestCase {
+    func testBackupSize() throws {
+        let decoder = JSONDecoder()
+        let data = Data(#"{"backupBytes":4294967296}"#.utf8)
+        XCTAssertEqual(try decoder.decode(Reply.self, from: data).backupBytes, 4_294_967_296)
+        XCTAssertNil(try decoder.decode(Reply.self, from: Data("{}".utf8)).backupBytes)
+    }
+
     func testNextAction() throws {
         for (state,font,update,command) in [
             ("原版","原版字体",false,"update"),
