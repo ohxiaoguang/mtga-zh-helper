@@ -90,6 +90,7 @@ class Monitor:
         self.event=""
         self.last=None
         self.partial=""
+        self.left_draft=False
 
     def parse(self,line):
         if re.search(r"ConnectionLost|Disconnected from|ConnectionState changed: Disconnected|Lost connection to",line,re.I):
@@ -103,12 +104,33 @@ class Monitor:
         if re.search("GameRoomStateType_Playing|DraftComplete|Draft_Complete|Event_Resign|DraftStatus.{0,8}Completed",line):
             self.last=None
             return dict(kind="hide")
+        # 切回首页不一定结束轮抽。独立解析场景事件，避免被未收完的牌包吞掉。
+        if "toSceneName" in line and "fromSceneName" in line and "{" in line:
+            try:
+                scene=json.JSONDecoder().raw_decode(line[line.index("{"):])[0]
+            except (ValueError,RecursionError):
+                scene=None
+            if isinstance(scene,dict):
+                source=scene.get("fromSceneName")
+                target=scene.get("toSceneName")
+                if isinstance(source,str) and isinstance(target,str) and target:
+                    self.partial=""
+                    if target=="Draft":
+                        self.left_draft=False
+                    elif source=="Draft" or self.last is not None:
+                        self.left_draft=True
+                        self.last=None
+                        return dict(kind="hide")
+                    return
         match=re.search(r"(PremierDraft|QuickDraft|TradDraft|PickTwoDraft|BotDraft)_[A-Za-z0-9_]+",line)
         if match and match[0]!=self.event:
             self.event=match[0]
             self.fmt="QuickDraft" if match[1]=="BotDraft" else match[1]
             self.picked=[]
             self.last=None
+        # 离开后忽略后台牌包，保留已抓牌和断线检测；没有场景事件的旧日志仍可正常使用。
+        if self.left_draft:
+            return
         if "{" not in line and not self.partial:
             return
         raw=self.partial+line.strip() if self.partial else line[line.index("{"):]

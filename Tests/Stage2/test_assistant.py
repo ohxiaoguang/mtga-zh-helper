@@ -22,6 +22,59 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(m.parse("Reconnected")["kind"],"online")
         self.assertEqual(m.parse("DraftComplete")["kind"],"hide")
 
+    def test_leave_and_resume_same_draft(self):
+        m=a.Monitor()
+        pack='{"DraftPack":[1,2],"PackNumber":1,"PickNumber":3}'
+        m.parse('{"EventName":"BotDraft_FIN_2025"}')
+        m.parse('{"PickGrpId":2}')
+        before=m.parse(pack)
+        self.assertIsNone(m.parse('{"fromSceneName":"Draft","toSceneName":"Draft"}'))
+        self.assertIsNone(m.parse(pack))
+        m.parse('{"DraftPack":[')
+        self.assertEqual(m.parse('SceneChange {"fromSceneName":"Draft","toSceneName":"Home"}'),{"kind":"hide"})
+        self.assertIsNone(m.parse(pack))
+        self.assertEqual(m.parse("ConnectionLost"),{"kind":"offline"})
+        self.assertEqual(m.parse("Reconnected"),{"kind":"online"})
+        m.parse('{"fromSceneName":"Home","toSceneName":"EventLanding"}')
+        self.assertIsNone(m.parse(pack))
+        m.parse('{"fromSceneName":"EventLanding","toSceneName":"Draft"}')
+        self.assertEqual(m.parse(pack),before)
+        self.assertEqual(before["picked"],[2])
+        self.assertEqual(before["fmt"],"QuickDraft")
+
+    def test_scene_change_without_pack_and_malformed_events(self):
+        m=a.Monitor()
+        leave='{"fromSceneName":"Draft","toSceneName":"EventLanding"}'
+        self.assertEqual(m.parse(leave),{"kind":"hide"})
+        self.assertIsNone(m.parse('{"DraftPack":[1]}'))
+        m.parse('{"fromSceneName":"EventLanding","toSceneName":"Draft"}')
+        self.assertEqual(m.parse('{"DraftPack":[1]}')["kind"],"pack")
+        for bad in ('Home', '{"toSceneName":"Home"}', '{"fromSceneName":"Draft","toSceneName":null}',
+                    '{"fromSceneName":"Draft","toSceneName":}'):
+            self.assertIsNone(m.parse(bad))
+        self.assertEqual(m.parse('{"DraftPack":[2]}')["kind"],"pack")
+        self.assertEqual(m.parse(leave),{"kind":"hide"})
+
+    def test_home_invalidates_pending_rating_result(self):
+        from threading import Event
+        started,release=Event(),Event()
+        emitted=[]
+        def ratings(*args):
+            started.set()
+            release.wait(3)
+            return {},False
+        def lines(_):
+            yield '{"DraftPack":[1,2]}'
+            self.assertTrue(started.wait(3))
+            yield '{"fromSceneName":"Draft","toSceneName":"Home"}'
+            release.set()
+        with (patch.object(a,"config",return_value={}), patch.object(a,"cards",return_value=self.cards),
+              patch.object(a,"lines",lines), patch.object(a,"ratings",ratings),
+              patch("builtins.print",side_effect=lambda data,**kw: emitted.append(json.loads(data)["kind"])),
+              a.ThreadPoolExecutor(max_workers=1) as pool, patch.object(a,"ThreadPoolExecutor",return_value=pool)):
+            a.session()
+        self.assertEqual(emitted,["pack","hide"])
+
     def test_color_inference(self):
         self.assertEqual(a.color_pair([1,2,1,2],self.cards),"WG")
         self.assertEqual(a.color_pair([1,2],self.cards),"")
