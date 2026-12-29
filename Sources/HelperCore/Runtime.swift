@@ -13,6 +13,11 @@ public struct Preferences: Codable, Sendable, Equatable {
     public var colors = "auto"
     public var sample = 200
     public var onboarded = false
+    public var draft: DraftOptions?
+    public var overlay: DraftOptions {
+        get { draft ?? DraftOptions() }
+        set { draft = newValue }
+    }
     public var active: Bool { ratings || disconnect || details || notes }
     public init() {}
 }
