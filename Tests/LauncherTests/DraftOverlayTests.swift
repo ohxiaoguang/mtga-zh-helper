@@ -18,6 +18,22 @@ final class DraftOverlayTests: XCTestCase {
         XCTAssertEqual(external.origin, CGPoint(x: -1920, y: -90))
     }
 
+    func testFullscreenAndWideWindow() throws {
+        for factor: CGFloat in [1, 2] {
+            let size = CGSize(width: 2878 / factor, height: 1798 / factor)
+            let grid = try XCTUnwrap(DraftGrid(size: size, slots: Array(0..<13), options: DraftOptions()))
+            XCTAssertEqual(grid.centers[0].x * factor, 500, accuracy: 5)
+            XCTAssertEqual(grid.centers[7].x * factor, 2367, accuracy: 5)
+            XCTAssertEqual((grid.centers[1].x - grid.centers[0].x) * factor, 267, accuracy: 1)
+            XCTAssertEqual((grid.centers[8].y - grid.centers[0].y) * factor, 334, accuracy: 1)
+        }
+        let wide = try XCTUnwrap(DraftGrid(size: CGSize(width: 3440, height: 1440),
+                                           slots: [0,1], options: DraftOptions()))
+        XCTAssertEqual(wide.centers[0].x, 966.45, accuracy: 0.1)
+        XCTAssertNil(DraftGrid(size: CGSize(width: 800, height: 900),
+                               slots: Array(0..<8), options: DraftOptions()))
+    }
+
     func testFiveColumnsAndOffsets() throws {
         var options = DraftOptions()
         options.layout = .right

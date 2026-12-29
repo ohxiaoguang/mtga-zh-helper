@@ -33,7 +33,7 @@ public struct DraftGrid {
         guard options.layout != .list, size.width >= 640, size.height >= 360,
               (1...(bottom ? 16 : 15)).contains(slots.count),
               slots.compactMap({ $0 }).sorted() == Array(slots.indices) else { return nil }
-        let scale = min(size.width / 2560, size.height / 1440)
+        let scale = size.height / 1440
         let pitch = (bottom ? 213.3 : 261) * scale * CGFloat(options.spacing) / 100
         let rowHeight = (bottom ? 267 : 360) * scale * CGFloat(options.spacing) / 100
         let centerX = size.width / 2 - (bottom ? 7 : 320) * scale + CGFloat(options.offsetX)
