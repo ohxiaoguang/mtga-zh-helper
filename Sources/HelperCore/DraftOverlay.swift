@@ -35,11 +35,12 @@ public struct DraftGrid {
               (1...(bottom ? 16 : 15)).contains(slots.count),
               slots.compactMap({ $0 }).sorted() == Array(slots.indices) else { return nil }
         let scale = size.height / 1440
-        let pitch = (bottom ? 213.3 : 261) * scale * CGFloat(options.spacing) / 100
-        let rowHeight = (bottom ? 267 : 360) * scale * CGFloat(options.spacing) / 100
-        let centerX = size.width / 2 - (bottom ? 7 : 320) * scale + CGFloat(options.offsetX)
+        // 右侧牌库按 2880 × 1796 截图校准，五列中心相对窗口中心左移约 337 像素。
+        let pitch = (bottom ? 213.3 : 262) * scale * CGFloat(options.spacing) / 100
+        let rowHeight = (bottom ? 267 : 358) * scale * CGFloat(options.spacing) / 100
+        let centerX = size.width / 2 - (bottom ? 7 : 270) * scale + CGFloat(options.offsetX)
         // 标签底边对齐第一排牌的下沿，展开详情时向上增长。间距微调只改变后续行距。
-        let firstBottom = (bottom ? 478 : 663) * scale + CGFloat(options.offsetY)
+        let firstBottom = (bottom ? 478 : 582) * scale + CGFloat(options.offsetY)
         let badgeWidth = min(148, pitch * 0.86)
         guard badgeWidth >= 44 else { return nil }
         var points: [CGPoint] = []

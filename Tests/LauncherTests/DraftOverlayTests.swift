@@ -34,18 +34,33 @@ final class DraftOverlayTests: XCTestCase {
                                slots: Array(0..<8), options: DraftOptions()))
     }
 
+    func testRightDeckScreenshot() throws {
+        var options = DraftOptions()
+        options.layout = .right
+        for factor: CGFloat in [1, 2] {
+            let size = CGSize(width: 2880 / factor, height: 1796 / factor)
+            let grid = try XCTUnwrap(DraftGrid(size: size, slots: Array(0..<12), options: options))
+            let columns: [CGFloat] = [450, 777, 1103, 1430, 1757]
+            let bottoms: [CGFloat] = [727, 1174, 1620]
+            for (slot, point) in grid.bottomAnchors.enumerated() {
+                XCTAssertEqual(point.x * factor, columns[slot % 5], accuracy: 2)
+                XCTAssertEqual(point.y * factor, bottoms[slot / 5], accuracy: 2)
+            }
+        }
+    }
+
     func testBottomAnchorsAndOverflow() throws {
         var options = DraftOptions()
         options.layout = .right
         let size = CGSize(width: 1280, height: 720)
         let grid = try XCTUnwrap(DraftGrid(size: size, slots: Array(0..<15), options: options))
-        XCTAssertEqual(grid.bottomAnchors[0].y, 331.5)
-        XCTAssertEqual(grid.bottomAnchors[14].y, 691.5)
+        XCTAssertEqual(grid.bottomAnchors[0].y, 291)
+        XCTAssertEqual(grid.bottomAnchors[14].y, 649)
         options.spacing = 95
         let adjusted = try XCTUnwrap(DraftGrid(size: size, slots: Array(0..<15), options: options))
         XCTAssertEqual(adjusted.bottomAnchors[0].y, grid.bottomAnchors[0].y)
-        XCTAssertEqual(adjusted.bottomAnchors[14].y, 673.5)
-        options.offsetY = 50
+        XCTAssertEqual(adjusted.bottomAnchors[14].y, 631.1, accuracy: 0.01)
+        options.offsetY = 100
         XCTAssertNil(DraftGrid(size: size, slots: Array(0..<15), options: options))
     }
 
