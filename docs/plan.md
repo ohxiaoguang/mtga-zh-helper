@@ -13,15 +13,14 @@ python3.13 -m unittest discover -s Tests/Native
 scripts/package.sh
 ```
 
-开发版位于 `.local/mtga-zh-helper.app`。打包会更新同目录的启动器和辅助程序。请先关闭旧版助手。需要检查磁盘映像时运行 `scripts/dmg.sh 0.6.0`，产物在 dist。签名发布流程见[助手更新](updates.md)。
+开发版位于 `.local/mtga-zh-helper.app`。打包会更新同目录的启动器和辅助程序。请先关闭旧版助手。需要检查磁盘映像时运行 `scripts/dmg.sh 0.8.0`，产物在 dist。签名发布流程见[助手更新](updates.md)。
 
 ## 验证边界
 
 Swift 测试使用模拟启动目标，Python 测试使用临时目录和合成数据库。测试通过不能代替 Steam 实机验收。scripts 下的维护、安装及字体实验命令可能写入真实游戏，不能当作示例执行。
 
-## 后续重点
+## 发行版
 
-- 支持选择其他 Steam 库，并用实际安装清单验证，避免猜测目标目录。
-- 给新安装提供可验证的同版本备份和恢复途径。
-- 在本机生成并核验字体候选，减少对历史实验文件的依赖。
-- 完善新游戏版本兼容性测试和 macOS 发布签名。
+打包脚本下载并核对 Apple Silicon 独立 CPython 归档，按 config/runtime.txt 中的哈希锁定依赖，测试时仅使用应用内的解释器加载维护与字体模块。开发版使用本机解释器，字体开发可在 .local/font-env 创建隔离环境。正式版无需预装 Python。
+
+后续重点是新游戏版本适配、跨机器验收和 macOS 发布签名。

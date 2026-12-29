@@ -13,5 +13,5 @@
 - [十七地](https://shiqidi.lenitatis.com/mod) 提供社区中文翻译。助手读取其[版本清单](https://package.lenitatis.com/version.json)，只取所需的两份数据，不运行 Windows MOD。感谢翻译、校对及维护者。
 - [17Lands](https://www.17lands.com/) 提供轮抽统计。排序逻辑由本项目实现。
 - [Sparkle](https://github.com/sparkle-project/Sparkle) 提供 macOS 应用更新。随包提供其许可证与第三方声明。
-- [UnityPy](https://github.com/K0lb3/UnityPy) 用于开发阶段的资源结构研究，不是普通用户的安装依赖。
+- [UnityPy](https://github.com/K0lb3/UnityPy) 用于在本机解析、生成及复验 Unity 字体配置。发行包使用 [python-build-standalone](https://github.com/astral-sh/python-build-standalone) 提供的 CPython 3.13.18，随包保留运行库许可。仅使用 UnityPy 的资源解析能力，不包含音频解码后端。
 - 游戏、图标、文本、字体和数据的权利属于各自权利人。项目代码的许可不包含这些第三方材料。

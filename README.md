@@ -4,22 +4,20 @@
 
 [下载最新版](https://github.com/ohxiaoguang/mtga-zh-helper/releases/latest) · [安装与常见问题](docs/local-app.md) · [兼容性](docs/preflight.md) · [参考与致谢](docs/research.md)
 
-## 先确认是否适合你
+## 一键安装
 
-**目前是有限适配的测试版。** 需要 macOS 13 以上、Apple Silicon、Steam 版 MTGA 和 Homebrew 的 Python 3.13。维护功能仅适配 `/Volumes/MacData/SteamLibrary/steamapps/common/MTGA`。检测到其他目录不代表可以安装。请勿为此移动游戏。
+适用于 Apple Silicon、macOS 13 以上和 Steam 版 MTGA。**已内置 Python 和 UnityPy，无需安装 Homebrew 或配置开发环境。**
 
-- 曾验证的客户端为 2026.66.20，Steam Build 27298173。游戏更新后请等待兼容性确认。
-- DMG 不含游戏、字体资源、翻译包或原版备份。安装时下载十七地数据，在本机合并。
-- **全新安装可能缺少中文字形。** 目前字体按钮依赖同版本、本机已验证的字体副本，DMG 无法在新机器上直接生成该副本。没有原版基线也无法用助手更新或恢复已修改的文字。请先阅读[备份说明](docs/stage2b.md)。
-- 助手没有通过 Apple 公证。字体适配会修改游戏应用内资源，可能影响原厂签名。请自行评估使用第三方修改工具的风险。
+1. [下载最新版 DMG](https://github.com/ohxiaoguang/mtga-zh-helper/releases/latest)，把助手拖到「应用程序」，从那里打开。
+2. 等 Steam 和游戏资源下载完成，退出游戏。助手自动识别 Steam 库，必要时选择包含 MTGA.app 的游戏目录。
+3. 点击「安装汉化」并确认。助手会备份原版、下载并校验十七地翻译，在本机生成中文字体配置，安装并复核。
+4. 从 Steam 启动游戏，将语言设为 **日本語**。仅使用翻译无需修改 Steam 启动选项。需要轮抽、掉线提醒或启动时检查汉化包时，再配置[游戏辅助](docs/steam-probe.md)。
 
-## 如何使用
+## 兼容性和恢复
 
-1. 安装依赖 `brew install python@3.13`。下载 Apple Silicon DMG，将助手拖到「应用程序」，再从那里打开。
-2. 退出游戏，等 Steam 完成更新。确认备份可用后，在首页点击「安装汉化」。如果提示安装中文字体，请先查看[字体限制](docs/font-experiments.md)。
-3. 从 Steam 启动游戏，将游戏语言设为 **日本語**。需要轮抽评分、掉线提醒或启动时检查汉化包时，再配置 [Steam 启动选项](docs/steam-probe.md)。
-
-首页会提示下一步操作。要切回日文，请退出游戏后选择「恢复原版文字」。Steam 验证完整性可能只恢复一部分文件。
+- 当前字体配置已验证客户端 **2026.66.20 / Steam Build 27298173**。未知版本、字体资源不匹配或 Steam 正在更新时会停止操作。
+- 首页「恢复原版」可还原文字和字体。在「设置 → 安装详情 → 打开原版备份目录」查看[备份](docs/stage2b.md)。Steam 验证完整性可能只恢复部分文件。
+- 需要联网下载翻译。DMG 不包含游戏资源、翻译数据或系统字体。助手未经 Apple 公证，修改游戏内部字体资源可能影响游戏原厂签名。请自行评估使用第三方修改工具的风险。
 
 ## 更多说明
 

@@ -47,6 +47,10 @@ class Installation:
                 "Steam 或资源版本变化")
         require(self.filtered(snapshot(self.game)) == self.baseline, "非目标资源变化")
         volume.same_volume(self.parent, self.raw, self.game)
+        if "font" in self.targets:
+            from ..font_uniform import RESOURCE_HASH
+            require(fingerprint(self.targets["font"].parent/"resources.assets") == RESOURCE_HASH,
+                    "内部资源版本已变化，保留现场")
         require_stopped()
 
     def current(self):
@@ -67,15 +71,17 @@ class Installation:
         self.lock()
         require_stopped()
         os.replace(src, dst)
-        sync_dir(self.raw)
+        sync_dir(dst.parent)
         sync_dir(self.parent)
         require(os.path.samestat(info, regular(dst)) and fingerprint(dst) == wanted, "替换复核失败")
 
     def validate(self, expected):
         for k, path in self.targets.items():
+            if k == "font":
+                continue  # 字体由生成器逐对象复读，此处按已验证的完整摘要核对
             with readonly(path) as db:
                 check(db, k)
-        require(self.current() == expected, "两库最终摘要异常")
+        require(self.current() == expected, "目标文件最终摘要异常")
         self.guard()
 
     def recover(self):

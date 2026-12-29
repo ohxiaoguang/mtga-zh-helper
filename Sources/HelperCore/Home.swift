@@ -8,15 +8,15 @@ public struct Home {
     public let canRestore: Bool
 
     public init(_ reply: Reply?) {
-        canRestore = reply?.state == "已汉化" || reply?.state == "部分汉化"
+        canRestore = reply?.state == "已汉化" || reply?.state == "部分汉化" || (reply?.state == "原版" && reply?.font == "冬青黑体 W3/W6")
         switch reply?.state {
         case "原版":
             title = "尚未安装汉化"
-            hint = "请先退出游戏。安装后，在游戏语言中选择「日本語」即可显示中文。"
+            hint = "请退出游戏。助手会自动备份原版、安装中文文字和字体。安装后请选择「日本語」。"
             (button, command) = ("安装汉化", "update")
         case "部分汉化":
             title = "汉化不完整"
-            hint = "部分文字已恢复原版。退出游戏后，可以补齐汉化或恢复原版文字。"
+            hint = "部分文字已恢复原版。退出游戏后，可以补齐汉化或恢复原版。"
             (button, command) = ("修复汉化", "repair")
         case "需要恢复":
             title = "上次操作未完成"

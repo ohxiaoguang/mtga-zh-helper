@@ -24,11 +24,11 @@ jobs:
           swift test -c release
           python3.13 -m unittest discover -s Tests/Stage2
       - name: 构建并验证 Apple Silicon 磁盘映像
-        run: scripts/dmg.sh "0.7.$GITHUB_RUN_NUMBER"
+        run: scripts/dmg.sh "0.8.$GITHUB_RUN_NUMBER"
       - name: 签署并验证更新包和清单
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: python3.13 scripts/appcast.py "0.7.$GITHUB_RUN_NUMBER"
+        run: python3.13 scripts/appcast.py "0.8.$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v6
         with:
           name: dmg
@@ -54,7 +54,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum -c *.sha256
-          tag="v0.7.$GITHUB_RUN_NUMBER"
+          tag="v0.8.$GITHUB_RUN_NUMBER"
           gh release create "$tag" *.dmg *.sha256 appcast.xml --target "$GITHUB_SHA" \
             --title "mtga-zh-helper $tag" \
-            --notes "Apple Silicon · macOS 13+ · 需要 Homebrew python@3.13。请下载 DMG，首次安装前阅读 README 中的路径、字体和备份限制。应用使用临时签名，未经 Apple 公证。更新包与清单已通过 Sparkle 签名。"
+            --notes "Apple Silicon · macOS 13+ · 已内置 Python 3.13 和 UnityPy，支持自动定位 Steam、一键汉化与原版备份恢复。适配 MTGA 2026.66.20 / Build 27298173。请下载 DMG。应用使用临时签名，未经 Apple 公证。更新包与清单已通过 Sparkle 签名。"

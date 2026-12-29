@@ -10,10 +10,13 @@ import tempfile
 import time
 
 from .stage2.inputs import ROOT, SOURCE, extract, metadata, require
-from .stage2.install import Installation, OUTPUT, RUN
+from .stage2.install import Installation, OUTPUT
+from .stage2.originals import location, originals
+from .font_experiment import SHARED, SHASH, BASE, DATA, BUILD, VERSION
+from .font_uniform import DYNAMIC_HASH, RESOURCE_HASH
 from .stage2.inventory import paths, resource_files, original_pair
 from .stage2.merge import merge
-from .stage2.safety import maintenance_lock, snapshot, steam_status, require_stopped
+from .stage2.safety import HELPER, maintenance_lock, snapshot, steam_status, require_stopped
 from .stage2.storage import load, save, fingerprint, checksum, directory, copy_checked
 from .stage2.volume import GAME, transaction_parent
 
@@ -59,6 +62,14 @@ def known(version, pair):
 
 def partial(version, pair):
     original = original_pair(version)
+    saved = STATE / ("installed-" + checksum(version) + ".json")
+    if saved.exists():
+        record = load(saved)
+        if record["version"] == version:
+            previous = record["pair"]
+            if (pair != original and pair != previous and known(version,previous)
+                    and all(pair[k] in (original[k],previous[k]) for k in KEYS)):
+                return True
     return (pair != original and pair != OUTPUT
             and all(version[k] == FIRST[k] for k in ("version", "build"))
             and all(original[k] == FIRST[k]["input_sha256"] for k in KEYS)
@@ -67,6 +78,8 @@ def partial(version, pair):
 
 def baseline(version):
     # 仅复用经过当前清单双重验证的原版，不能按文件名推断。
+    if location(version).exists():
+        return originals(version, SHASH)
     expected = original_pair(version)
     for folder in (ROOT/"simulations").glob("sim-*/originals/*"):
         src = {k:folder/k for k in KEYS}
@@ -106,8 +119,6 @@ def status():
     current = known(version,actual)
     mixed = current is None and partial(version, actual)
     latest = load(LATEST)["sha"] if LATEST.is_file() else ""
-    from .font_experiment import SHARED, SHASH, BASE
-    from .font_uniform import DYNAMIC_HASH
     mode = "轻量数据库" if current else "原版数据库" if current == "" else "数据库未识别"
     if mixed:
         mode = "卡牌原版 · 界面汉化" if actual["card"] == version["files"]["card"]["sha256"] else "卡牌汉化 · 界面原版"
@@ -154,6 +165,38 @@ def candidate(folder, originals, targets, sha, url):
     return out
 
 
+def include_font(tx):
+    from .stage2.volume import same_volume
+    same_volume(tx.parent, SHARED.parent)
+    tx.targets["font"] = SHARED
+
+
+def prepare_originals(version, targets, before, simulate):
+    require((version["build"],version["version"]) == (BUILD,VERSION)
+            and fingerprint(DATA/"resources.assets") == RESOURCE_HASH,
+            "该版本的字体资源尚未验证，未修改游戏")
+    require(before["font"] in (SHASH,DYNAMIC_HASH), "无法识别字体文件，未修改游戏")
+    if location(version).exists():
+        return originals(version, SHASH)
+    pair = {k:before[k] for k in KEYS}
+    source = dict(targets) if pair == original_pair(version) else baseline(version)
+    source["font"] = SHARED if before["font"] == SHASH else BASE/"dynamic/original"
+    if simulate:
+        require(pair_hash(source)==dict(original_pair(version), font=SHASH), "原版文件不匹配")
+        return source
+    return originals(version, SHASH, source)
+
+
+def make_font(source, dest):
+    from .font_dynamic import generate
+    require(fingerprint(source) == SHASH, "字体原版不匹配")
+    data = generate(source.read_bytes())
+    with dest.open("xb") as out:
+        out.write(data)
+    require(fingerprint(dest)==DYNAMIC_HASH, "生成字体与验证结果不一致")
+    return dest
+
+
 def transaction(action, expected=None, simulate=False):
     with maintenance_lock() as lock:
         require_stopped()
@@ -163,6 +206,7 @@ def transaction(action, expected=None, simulate=False):
         files = resource_files(GAME)
         version = identity(steam,files)
         tx = Installation(lock,initial,steam,files)
+        journal_plan = STATE / ("transaction-" + checksum(version) + ".json")
         time.sleep(5)
         require(snapshot(GAME)==initial,"资源仍在变化")
         tx.guard()
@@ -171,11 +215,16 @@ def transaction(action, expected=None, simulate=False):
                 return "无待恢复事务"
             require(tx.pending.exists() or tx.done.exists(),"发现未知暂存文件，保留现场")
             rec = load(tx.pending if tx.pending.exists() else tx.done)
-            if "before" in rec and PLAN.exists():
-                plan = load(PLAN)
+            plan_file = journal_plan if journal_plan.exists() else PLAN
+            if "before" in rec and plan_file.exists():
+                plan = load(plan_file)
                 require(plan["version"] == version and plan["before"]==rec["before"]
                         and plan["output"]==rec["output"],"事务与本地记录不符")
                 tx.before,tx.output = plan["before"],plan["output"]
+            if "font" in tx.before:
+                include_font(tx)
+                require(tx.before["font"] in (SHASH,DYNAMIC_HASH) and tx.output["font"] in (SHASH,DYNAMIC_HASH),
+                        "未识别的字体恢复记录")
             result = tx.recover()
             transaction_parent(GAME)
             return "已完成提交" if result=="installed" else "已回退"
@@ -185,45 +234,47 @@ def transaction(action, expected=None, simulate=False):
         mixed = current is None and partial(version, before)
         require(current is not None or mixed, "当前库状态未知，保留原件")
         if action == "repair":
-            require(mixed, "仅修复同版本已验证的部分汉化")
-            sources = {k:RUN/p.name for k,p in tx.targets.items()}
-            require(pair_hash(sources) == OUTPUT, "本机缺少已验证的同版本汉化副本")
-            save(PLAN,dict(version=version,before=before,output=OUTPUT))
-            tx.before,tx.output,tx.sources = before,OUTPUT,sources
-            tx.apply()
-            return "汉化数据库已修复，请检查字体状态"
-        require(not mixed or action == "restore", "请先修复部分汉化或恢复原版")
-        if action=="restore" and current == "":
+            require(mixed, "请刷新后再修复")
+        if action == "font":
+            require(current, "请先安装汉化")
+        include_font(tx)
+        before["font"] = fingerprint(SHARED)
+        if action == "restore" and current == "" and before["font"] == SHASH:
             return "已是原版"
-        raw = baseline(version) if current or mixed else tx.targets
-        size = sum(p.stat().st_size for p in raw.values())
+        size = sum(p.stat().st_size for p in tx.targets.values())
         require(shutil.disk_usage(GAME).free > size*4 and shutil.disk_usage(STATE).free > size*6,
                 "剩余空间不足")
+        if action != "restore":
+            require(subprocess.run([HELPER,"--fonts"], timeout=10).returncode == 0,
+                    "系统未启用冬青黑体 W3 和 W6，请在字体册中确认。")
+        raw = prepare_originals(version,tx.targets,before,simulate)
         with tempfile.TemporaryDirectory(dir=STATE) as tmp:
             folder = Path(tmp)
-            originals = {}
-            for k,p in raw.items():
-                originals[k] = folder/k
-                copy_checked(p,originals[k],files[k]["sha256"])
             sha = ""
-            if action=="restore":
-                src = originals
+            if action == "restore":
+                src = raw
             else:
-                sha,url = metadata(ROOT/"version.json") if simulate else remote()
-                require(not expected or sha==expected,"远端版本变化，请重新检查")
-                if current==sha and not simulate:
-                    return "已是最新版本"
-                src = candidate(folder,originals,tx.targets,sha,url)
+                if action == "font":
+                    src = {k:tx.targets[k] for k in KEYS}
+                else:
+                    sha,url = metadata(ROOT/"version.json") if simulate else remote()
+                    require(not expected or sha==expected,"远端版本变化，请重新检查")
+                    if current==sha and before["font"]==DYNAMIC_HASH and not simulate:
+                        return "已是最新版本"
+                    src = candidate(folder,raw,tx.targets,sha,url)
+                src["font"] = make_font(raw["font"],folder/"sharedassets0.assets")
             after = pair_hash(src)
             tx.guard()
             if simulate:
                 return dict(output=after, matches=after==before)
             if sha:
-                save(STATE/(checksum([version,after])+".json"),dict(version=version,pair=after,sha=sha))
-            save(PLAN,dict(version=version,before=before,output=after))
+                pair = {k:after[k] for k in KEYS}
+                save(STATE/(checksum([version,pair])+".json"),dict(version=version,pair=pair,sha=sha))
+                save(STATE/("installed-"+checksum(version)+".json"),dict(version=version,pair=pair))
+            save(journal_plan,dict(version=version,before=before,output=after))
             tx.before,tx.output,tx.sources = before,after,src
             tx.apply()
-            return "已更新汉化" if sha else "两份数据库已恢复原版"
+            return "已恢复原版文字和字体" if action=="restore" else "已安装中文文字和字体"
 
 
 def main():
@@ -235,9 +286,9 @@ def main():
     STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
     directory(STATE)
     try:
-        if args.action in ("font","font-recover"):
+        if args.action == "font-recover":
             from .font_experiment import run
-            run("install" if args.action=="font" else "recover", dynamic=True, verified=True)
+            run("recover", dynamic=True, verified=True)
             data={"message":"字体操作完成，请刷新后核对当前模式"}
         elif args.action=="status":
             data=status()
