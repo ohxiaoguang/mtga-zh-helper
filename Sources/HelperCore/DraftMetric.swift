@@ -26,11 +26,10 @@ public enum DraftMetric: String, Codable, CaseIterable, Sendable {
         return self == .averagePick ? lhs < rhs : lhs > rhs
     }
 
-    // 按当包评分顺序取前两张，不能按牌面所在行或原始牌位取名次。
-    public func highlightRank(sortedIndex: Int, value: Double?) -> Int? {
-        guard self == .improvement, (0..<2).contains(sortedIndex),
-              let value, value > 0, format(value) != "+0.0%" else { return nil }
-        return sortedIndex + 1
+    // 使用当前指标排序后的顺序，避免按牌面位置标星。
+    public func shouldHighlight(sortedIndex: Int, value: Double?) -> Bool {
+        guard (0..<2).contains(sortedIndex), let value else { return false }
+        return self != .improvement || (value > 0 && format(value) != "+0.0%")
     }
 
     public func columns(advanced: Bool) -> [DraftMetric] {

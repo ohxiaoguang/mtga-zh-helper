@@ -91,18 +91,23 @@ final class DraftOverlayTests: XCTestCase {
         }
     }
 
-    func testPositiveHighlightsPerPack() {
-        func ranks(_ values: [Double?], metric: DraftMetric = .improvement) -> [Int?] {
-            values.sorted(by: metric.precedes).enumerated().map {
-                metric.highlightRank(sortedIndex: $0.offset, value: $0.element)
-            }
+    func testStarsFollowSelectedMetricAndStayWithCards() {
+        func stars(_ values: [Double?], metric: DraftMetric = .improvement) -> [Int] {
+            values.enumerated().sorted { metric.precedes($0.element, $1.element) }
+                .enumerated().compactMap { index, card in
+                    metric.shouldHighlight(sortedIndex: index, value: card.element) ? card.offset : nil
+                }
         }
-        XCTAssertEqual(ranks([0.01, nil, 0.06, 0.04, -0.02]), [1, 2, nil, nil, nil])
-        XCTAssertEqual(ranks([0.03, 0.03, 0.03]), [1, 2, nil])
-        XCTAssertEqual(ranks([0, 0.02, -0.01]), [1, nil, nil])
-        XCTAssertEqual(ranks([nil, 0, -0.01, 0.0001]), [nil, nil, nil, nil])
-        XCTAssertEqual(ranks([0.6], metric: .winRate), [nil])
-        XCTAssertEqual(ranks([3], metric: .averagePick), [nil])
+        XCTAssertEqual(stars([0.01, nil, 0.06, 0.04, -0.02]), [2, 3])
+        XCTAssertEqual(stars([0.03, 0.03, 0.03]), [0, 1])
+        XCTAssertEqual(stars([0, 0.02, -0.01]), [1])
+        XCTAssertEqual(stars([nil, 0, -0.01, 0.0001]), [])
+        XCTAssertEqual(stars([0.53, 0.61, nil, 0.58], metric: .winRate), [1, 3])
+        XCTAssertEqual(stars([5, nil, 3, 1], metric: .averagePick), [3, 2])
+        for metric in DraftMetric.allCases {
+            XCTAssertEqual(stars([nil, 0.6], metric: metric), [1])
+            XCTAssertEqual(stars([nil, nil], metric: metric), [])
+        }
     }
 
     func testMetricSelectionAndLegacySettings() throws {

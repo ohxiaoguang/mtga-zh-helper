@@ -5,7 +5,7 @@ import SwiftUI
 struct Item: Decodable, Sendable {
     let name, detail: String
     var stats: String
-    var highlightRank: Int? = nil
+    var starred: Bool? = nil
     let slot, packIndex: Int?
     let winRate, improvement, averagePick, pairWinRate: Double?
 
@@ -36,7 +36,7 @@ struct Event: Decodable, Sendable {
         let sorted = rows.sorted { metric.precedes($0.value(metric), $1.value(metric)) }
         result.rows = sorted.enumerated().map { index, row in
             var item = row
-            item.highlightRank = metric.highlightRank(sortedIndex: index, value: row.value(metric))
+            item.starred = metric.shouldHighlight(sortedIndex: index, value: row.value(metric))
             var fields = columns.map { $0.format(row.value($0)) }
             if pair != nil { fields.append(DraftMetric.winRate.format(row.pairWinRate)) }
             item.stats = fields.joined(separator: "  ")
@@ -57,11 +57,11 @@ struct Pack: View {
                 Spacer()
                 Text(state.legend ?? "")
             }.font(.caption).foregroundStyle(.secondary)
-            ForEach(Array((state.rows ?? []).enumerated()),id:\.offset) { n, row in
-                let emphasized = state.metric == .improvement ? row.highlightRank != nil : n < 3
+            ForEach(Array((state.rows ?? []).enumerated()),id:\.offset) { _, row in
+                let emphasized = row.starred == true
                 HStack {
-                    if let rank = row.highlightRank {
-                        Image(systemName: "\(rank).circle.fill").foregroundStyle(row.highlightColor)
+                    if emphasized {
+                        Image(systemName: "star.fill").foregroundStyle(row.highlightColor)
                     }
                     VStack(alignment:.leading,spacing:1) {
                         Text(row.name).lineLimit(1).fontWeight(emphasized ? .semibold : .regular)
@@ -71,7 +71,7 @@ struct Pack: View {
                     }
                     Spacer()
                     Text(row.stats).monospacedDigit()
-                        .foregroundStyle(state.metric == .improvement ? row.improvementColor : (emphasized ? Color.mint : .white))
+                        .foregroundStyle(emphasized ? row.highlightColor : (state.metric == .improvement ? row.improvementColor : .white))
                 }.font(.system(size:12))
             }
             Text(state.footer ?? "").font(.caption).foregroundStyle(.secondary)

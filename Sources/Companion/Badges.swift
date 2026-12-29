@@ -7,7 +7,6 @@ extension Item {
     }
 
     var improvementColor: Color {
-        if highlightRank != nil { return highlightColor }
         guard let improvement else { return .gray }
         if improvement < 0 { return .orange }
         return improvement > 0 ? Color(red: 0.62, green: 0.82, blue: 0.91) : .white
@@ -46,10 +45,10 @@ struct Badges: View {
 
     func badge(_ row: Item) -> some View {
         let fields = row.stats.split(separator: " ").map(String.init)
-        let highlighted = row.highlightRank != nil
+        let highlighted = row.starred == true
         let ink = highlighted ? Color.black : Color.white
         let color = metric == .improvement ? row.improvementColor : tint(row.value(metric))
-        let background = highlighted ? color : Color(red: 0.035, green: 0.06, blue: 0.09).opacity(0.91)
+        let background = highlighted ? row.highlightColor : Color(red: 0.035, green: 0.06, blue: 0.09).opacity(0.91)
         let textSize = min(13, max(10, grid.width / 7))
         return VStack(spacing: 2) {
             if names || expanded || fields.isEmpty {
@@ -57,7 +56,7 @@ struct Badges: View {
             }
             if let rate = fields.first {
                 HStack(spacing: 3) {
-                    if let rank = row.highlightRank { Image(systemName: "\(rank).circle.fill") }
+                    if highlighted { Image(systemName: "star.fill") }
                     Text(expanded ? "\(metric.title) \(rate)" : rate)
                 }
                 .font(.system(size: textSize, weight: highlighted ? .heavy : .bold, design: .rounded))
