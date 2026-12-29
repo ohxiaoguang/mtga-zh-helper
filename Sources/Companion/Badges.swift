@@ -2,6 +2,7 @@ import SwiftUI
 import HelperCore
 
 struct Badges: View {
+    let metric: DraftMetric
     let rows: [Item]
     let grid: DraftGrid
     let size: CGSize
@@ -24,6 +25,8 @@ struct Badges: View {
 
     func tint(_ rate: Double?) -> Color {
         guard let rate else { return .gray }
+        if metric == .improvement { return rate > 0 ? .mint : (rate < 0 ? .orange : .white) }
+        if metric == .averagePick { return .white }
         if rate >= 0.58 { return .mint }
         if rate >= 0.55 { return .yellow }
         return .white
@@ -31,20 +34,21 @@ struct Badges: View {
 
     func badge(_ row: Item) -> some View {
         let fields = row.stats.split(separator: " ").map(String.init)
-        let color = tint(row.winRate)
+        let color = tint(row.value(metric))
         let textSize = min(13, max(10, grid.width / 7))
         return VStack(spacing: 2) {
             if names || expanded || fields.isEmpty {
                 Text(row.name).font(.system(size: textSize - 1, weight: .medium))
             }
             if let rate = fields.first {
-                Text(expanded && row.winRate != nil ? "上手胜率 \(rate)" : rate).font(.system(size: textSize, weight: .bold, design: .rounded))
+                Text(expanded ? "\(metric.title) \(rate)" : rate).font(.system(size: textSize, weight: .bold, design: .rounded))
                     .foregroundStyle(color)
             }
             if expanded {
                 if fields.count >= 3 {
-                    Text("上手提升 \(fields[1])").foregroundStyle(.white.opacity(0.85))
-                    Text("平均抓位 \(fields[2])").foregroundStyle(.white.opacity(0.85))
+                    let columns = metric.columns(advanced: true)
+                    Text("\(columns[1].title) \(fields[1])").foregroundStyle(.white.opacity(0.85))
+                    Text("\(columns[2].title) \(fields[2])").foregroundStyle(.white.opacity(0.85))
                 }
                 if let pair, fields.count >= 4 { Text("\(pair)胜率 \(fields[3])") }
                 if !row.detail.isEmpty { Text(row.detail).lineLimit(2) }

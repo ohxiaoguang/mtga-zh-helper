@@ -3,15 +3,42 @@ import HelperCore
 import SwiftUI
 
 struct Item: Decodable, Sendable {
-    let name, detail, stats: String
+    let name, detail: String
+    var stats: String
     let slot, packIndex: Int?
-    let winRate: Double?
+    let winRate, improvement, averagePick, pairWinRate: Double?
+
+    func value(_ metric: DraftMetric) -> Double? {
+        switch metric {
+        case .winRate: winRate
+        case .improvement: improvement
+        case .averagePick: averagePick
+        }
+    }
 }
 struct Event: Decodable, Sendable {
     let kind: String
-    let title, footer, legend: String?
-    let rows: [Item]?
+    let title, footer: String?
+    var legend: String?
+    var rows: [Item]?
     var pair: String? = nil
+    var advanced: Bool? = nil
+
+    // 用当前设置重新排列已收到的牌包，切换指标无需重新请求数据。
+    func displayed(by metric: DraftMetric) -> Event {
+        guard let legend, !legend.isEmpty, let rows else { return self }
+        var result = self
+        let columns = metric.columns(advanced: advanced == true)
+        result.legend = (columns.map(\.title) + (pair.map { [$0 + "胜率"] } ?? [])).joined(separator: "    ")
+        result.rows = rows.map { row in
+            var item = row
+            var fields = columns.map { $0.format(row.value($0)) }
+            if pair != nil { fields.append(DraftMetric.winRate.format(row.pairWinRate)) }
+            item.stats = fields.joined(separator: "  ")
+            return item
+        }.sorted { metric.precedes($0.value(metric), $1.value(metric)) }
+        return result
+    }
 }
 
 struct Pack: View {
@@ -245,7 +272,7 @@ struct Pack: View {
             showList(Event(kind:"offline",title:"游戏连接中断",footer:"正在等待重新连接",legend:nil,rows:[]))
             return
         }
-        guard let event = last, let rows = event.rows else { panel.orderOut(nil); return }
+        guard let event = last?.displayed(by: options.metric), let rows = event.rows else { panel.orderOut(nil); return }
         let slots = rows.map { options.originalOrder ? $0.packIndex : $0.slot }
         guard options.layout != .list else { showList(event); return }
         guard let rect else { panel.orderOut(nil); return }
@@ -257,7 +284,7 @@ struct Pack: View {
         }
         let expanded = pinned || NSEvent.modifierFlags.contains(.option)
         let pair = event.pair
-        let badges = Badges(rows: rows, grid: grid, size: rect.size, names: options.names, expanded: expanded, pair: pair)
+        let badges = Badges(metric: options.metric, rows: rows, grid: grid, size: rect.size, names: options.names, expanded: expanded, pair: pair)
         panel.ignoresMouseEvents = true
         panel.isMovableByWindowBackground = false
         let view = NSHostingView(rootView: badges)

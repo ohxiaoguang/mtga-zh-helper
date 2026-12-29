@@ -15,6 +15,12 @@ public enum DraftLayout: String, Codable, Sendable, CaseIterable {
 
 public struct DraftOptions: Codable, Equatable, Sendable {
     public var layout: DraftLayout = .bottom
+    // 旧版配置没有指标字段，保留原有布局和微调值。
+    private var selectedMetric: DraftMetric?
+    public var metric: DraftMetric {
+        get { selectedMetric ?? .winRate }
+        set { selectedMetric = newValue }
+    }
     public var names = false
     public var originalOrder = false
     public var offsetX = 0

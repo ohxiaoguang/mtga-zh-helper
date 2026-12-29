@@ -80,6 +80,31 @@ final class DraftOverlayTests: XCTestCase {
         XCTAssertNil(DraftGrid(size: size, slots: Array(0..<16), options: options))
     }
 
+    func testMetricSelectionAndLegacySettings() throws {
+        let old = Data(#"{"layout":"right","names":true,"originalOrder":false,"spacing":103,"offsetX":4,"offsetY":8}"#.utf8)
+        var options = try JSONDecoder().decode(DraftOptions.self, from: old)
+        XCTAssertEqual(options.metric, .winRate)
+        XCTAssertEqual(options.layout, .right)
+        XCTAssertEqual(options.spacing, 103)
+        for metric in DraftMetric.allCases {
+            options.metric = metric
+            XCTAssertEqual(try JSONDecoder().decode(DraftOptions.self, from: JSONEncoder().encode(options)), options)
+            XCTAssertEqual(metric.columns(advanced: false), [metric])
+            XCTAssertEqual(metric.columns(advanced: true).first, metric)
+            XCTAssertEqual(Set(metric.columns(advanced: true)).count, 3)
+            XCTAssertEqual(metric.format(nil), "—")
+            XCTAssertFalse(metric.precedes(nil, 0))
+            XCTAssertTrue(metric.precedes(0, nil))
+        }
+        XCTAssertEqual(DraftMetric.winRate.format(0.588), "58.8%")
+        XCTAssertEqual(DraftMetric.improvement.format(0.063), "+6.3%")
+        XCTAssertEqual(DraftMetric.improvement.format(-0.012), "-1.2%")
+        XCTAssertEqual(DraftMetric.averagePick.format(3.8), "3.8")
+        XCTAssertTrue(DraftMetric.averagePick.precedes(3.8, 6.2))
+        XCTAssertTrue(DraftMetric.improvement.precedes(-0.01, -0.05))
+        XCTAssertTrue(DraftMetric.winRate.precedes(0.58, 0.53))
+    }
+
     func testInvalidGridAndPreferences() throws {
         var prefs = Preferences()
         prefs.group = "top"

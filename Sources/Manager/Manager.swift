@@ -431,6 +431,13 @@ struct Dashboard: View {
                     Text(layout.title).tag(layout)
                 }
             }
+            Picker("评分指标", selection: $prefs.overlay.metric) {
+                ForEach(DraftMetric.allCases, id: \.self) { metric in
+                    Text(metric.title).tag(metric)
+                }
+            }
+            Text("牌面显示所选指标，列表按该指标排序。平均抓位越小，通常越早被选。")
+                .font(.callout).foregroundStyle(.secondary)
             if prefs.overlay.layout != .list {
                 if prefs.overlay.layout == .automatic {
                     Text("只读游戏布局偏好。无法判断时暂用八列，若未跟随切换，请手动选择。")

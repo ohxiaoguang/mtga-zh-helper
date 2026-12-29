@@ -80,6 +80,20 @@ class SessionTests(unittest.TestCase):
                          ["上手胜率","上手提升","平均抓位","WG胜率"])
         self.assertEqual(a.render(event,self.cards,{"ratings":False},False)["legend"],"")
 
+    def test_metric_values_without_advanced_details(self):
+        event = a.Monitor().parse('{"DraftPack":[2]}')
+        card = dict(ever_drawn_game_count=500,ever_drawn_win_rate=.588,
+                    drawn_improvement_win_rate=.063,avg_pick=3.8)
+        with patch.object(a,"ratings",return_value=({"Second":card},False)):
+            result = a.render(event,self.cards,{"advanced":False},True)
+            row = result["rows"][0]
+            self.assertFalse(result["advanced"])
+            self.assertEqual((row["winRate"],row["improvement"],row["averagePick"]),(.588,.063,3.8))
+            card["ever_drawn_game_count"] = 10
+            row = a.render(event,self.cards,{},True)["rows"][0]
+            self.assertIsNone(row["improvement"])
+            self.assertIsNone(row["averagePick"])
+
     def test_group_fast_draft(self):
         event=a.Monitor().parse('{"EventName":"QuickDraft_FIN","PackCards":"1,2"}')
         with patch.object(a,"ratings",return_value=({},False)) as fetch:

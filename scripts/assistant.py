@@ -269,11 +269,13 @@ def render(event,table,prefs,with_scores):
                 if color:
                     stats+=f"  {paired[0]:.1%}" if paired else "  —"
         rows.append(dict(name=ja,detail=label,slot=slots.get(index),packIndex=index if len(found)==len(event["ids"]) else None,
+                         pairWinRate=paired[0] if score and paired else None,
+                         improvement=score[1] if score else None,averagePick=score[2] if score else None,
                          winRate=score[0] if score else None,stats=stats if prefs.get("ratings",True) else "",
                          score=rank(score,paired,advanced)))
     rows.sort(key=lambda r:r["score"],reverse=True)
     legend=("上手胜率    上手提升    平均抓位"+("    "+color+"胜率" if color else "")) if advanced else "上手胜率"
-    return dict(kind="pack",title=title,footer=footer,rows=rows,pair=color if advanced and color else None,
+    return dict(kind="pack",title=title,footer=footer,rows=rows,advanced=advanced,pair=color if advanced and color else None,
                 legend=legend if prefs.get("ratings",True) else "")
 
 
