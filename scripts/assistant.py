@@ -272,7 +272,7 @@ def render(event,table,prefs,with_scores):
                          winRate=score[0] if score else None,stats=stats if prefs.get("ratings",True) else "",
                          score=rank(score,paired,advanced)))
     rows.sort(key=lambda r:r["score"],reverse=True)
-    legend=("GIH WR    IWD    ATA"+("    "+color if color else "")) if advanced else "GIH WR"
+    legend=("上手胜率    上手提升    平均抓位"+("    "+color+"胜率" if color else "")) if advanced else "上手胜率"
     return dict(kind="pack",title=title,footer=footer,rows=rows,pair=color if advanced and color else None,
                 legend=legend if prefs.get("ratings",True) else "")
 

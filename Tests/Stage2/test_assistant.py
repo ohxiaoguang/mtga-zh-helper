@@ -73,6 +73,13 @@ class SessionTests(unittest.TestCase):
         self.assertGreater(a.rank(row,(.62,.06,2,300),True),a.rank(row,None,True))
         self.assertEqual(a.rank(None,row,True),-1)
 
+    def test_chinese_rating_labels(self):
+        event = a.Monitor().parse('{"DraftPack":[1]}')
+        self.assertEqual(a.render(event,self.cards,{"advanced":False},False)["legend"],"上手胜率")
+        self.assertEqual(a.render(event,self.cards,{"colors":"WG"},False)["legend"].split(),
+                         ["上手胜率","上手提升","平均抓位","WG胜率"])
+        self.assertEqual(a.render(event,self.cards,{"ratings":False},False)["legend"],"")
+
     def test_group_fast_draft(self):
         event=a.Monitor().parse('{"EventName":"QuickDraft_FIN","PackCards":"1,2"}')
         with patch.object(a,"ratings",return_value=({},False)) as fetch:

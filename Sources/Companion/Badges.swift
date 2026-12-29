@@ -79,15 +79,15 @@ struct Badges: View {
                 Text(row.name).font(.system(size: textSize - 1, weight: .medium))
             }
             if let rate = fields.first {
-                Text(rate).font(.system(size: textSize, weight: .bold, design: .rounded))
+                Text(expanded && row.winRate != nil ? "上手胜率 \(rate)" : rate).font(.system(size: textSize, weight: .bold, design: .rounded))
                     .foregroundStyle(color)
             }
             if expanded {
                 if fields.count >= 3 {
-                    Text("IWD \(fields[1])").foregroundStyle(.white.opacity(0.85))
-                    Text("ATA \(fields[2])").foregroundStyle(.white.opacity(0.85))
+                    Text("上手提升 \(fields[1])").foregroundStyle(.white.opacity(0.85))
+                    Text("平均抓位 \(fields[2])").foregroundStyle(.white.opacity(0.85))
                 }
-                if let pair, fields.count >= 4 { Text("\(pair) \(fields[3])") }
+                if let pair, fields.count >= 4 { Text("\(pair)胜率 \(fields[3])") }
                 if !row.detail.isEmpty { Text(row.detail).lineLimit(2) }
             }
         }
