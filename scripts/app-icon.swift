@@ -43,7 +43,7 @@ func render(_ pixels: Int) -> CGImage {
     paint(rounded(tile.insetBy(dx: 5, dy: 5), 181), [0x372138, 0x101020, 0x541a10])
     let small = pixels <= 32
 
-    // 两张侧牌衬托正面的火焰徽记。小尺寸直接在底板上绘制徽记。
+    // 大图保留叠牌与日落山景，小图突出中文对话框。
     if !small {
         for side: CGFloat in [-1, 1] {
             ctx.saveGState()
@@ -63,47 +63,86 @@ func render(_ pixels: Int) -> CGImage {
         ctx.setLineWidth(3)
         ctx.setStrokeColor(color(0xffbc6a, 0.52))
         ctx.strokePath()
-    }
-
-    ctx.saveGState()
-    ctx.translateBy(x: 512, y: small ? 512 : 474)
-    if small { ctx.scaleBy(x: 1.75, y: 1.55) }
-    // 五道火舌汇成下方的尖锋。左右镜像，保留尖锋之间的负空间。
-    let flame = CGMutablePath()
-    for side: CGFloat in [1, -1] {
-        let half = CGMutablePath()
-        half.move(to: CGPoint(x: 0, y: -222))
-        half.addQuadCurve(to: CGPoint(x: 40, y: 20), control: CGPoint(x: 38, y: -90))
-        half.addQuadCurve(to: CGPoint(x: 99, y: -155), control: CGPoint(x: 72, y: -23))
-        half.addQuadCurve(to: CGPoint(x: 88, y: 54), control: CGPoint(x: 126, y: -60))
-        half.addQuadCurve(to: CGPoint(x: 191, y: -45), control: CGPoint(x: 145, y: 15))
-        half.addCurve(to: CGPoint(x: 0, y: 220), control1: CGPoint(x: 165, y: 101),
-                      control2: CGPoint(x: 45, y: 94))
-        half.closeSubpath()
-        flame.addPath(half, transform: CGAffineTransform(scaleX: side, y: 1))
-    }
-    ctx.setShadow(offset: .zero, blur: 42 * scale, color: color(0xff4d00, 0.86))
-    ctx.addPath(flame)
-    ctx.setFillColor(color(0xff6a00))
-    ctx.fillPath()
-    ctx.setShadow(offset: .zero, blur: 0, color: nil)
-    ctx.addPath(flame)
-    ctx.clip()
-    let fire = [0xfff8bd, 0xffb024, 0xff580a, 0xfd2612].map { color($0) }
-    ctx.drawLinearGradient(CGGradient(colorsSpace: space, colors: fire as CFArray, locations: nil)!,
-                           start: CGPoint(x: 0, y: -220), end: CGPoint(x: 0, y: 220), options: [])
-    ctx.restoreGState()
-
-    // 按白蓝黑红绿排列法术力色珠。
-    if !small {
-        let gems = [0xffefb3, 0x229fff, 0x292239, 0xff3921, 0x22c881]
-        for (i, gem) in gems.enumerated() {
-            let rect = CGRect(x: 512 + (i - 2) * 68 - 23, y: 732, width: 46, height: 46)
-            paint(CGPath(ellipseIn: rect, transform: nil), [0xffeca4, 0x9c5129])
-            let inner = CGPath(ellipseIn: rect.insetBy(dx: 3, dy: 3), transform: nil)
-            paint(inner, [0xffffff, gem, gem, 0x180a22])
+        ctx.saveGState()
+        let art = rounded(CGRect(x: 309, y: 221, width: 406, height: 436), 16)
+        ctx.addPath(art)
+        ctx.clip()
+        paint(art, [0x372357, 0xe55737, 0xffb544, 0xffdd78])
+        func sparkle(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) {
+            ctx.saveGState()
+            ctx.translateBy(x: x, y: y)
+            ctx.move(to: CGPoint(x: 0, y: -radius))
+            for i in 0..<4 {
+                let t = CGAffineTransform(rotationAngle: .pi / 2 * CGFloat(i))
+                ctx.addQuadCurve(to: CGPoint(x: radius, y: 0).applying(t), control: CGPoint(x: 1, y: -1).applying(t))
+            }
+            ctx.setFillColor(color(0xfff4ba))
+            ctx.fillPath()
+            ctx.restoreGState()
         }
+        sparkle(369, 302, 30)
+        sparkle(405, 266, 12)
+        sparkle(630, 281, 19)
+        let sun = CGPath(ellipseIn: CGRect(x: 400, y: 272, width: 224, height: 224), transform: nil)
+        paint(sun, [0xffffeb, 0xffdb73])
+        func ridge(_ points: [CGPoint], _ colors: [Int]) {
+            let path = CGMutablePath()
+            path.addLines(between: points)
+            path.closeSubpath()
+            paint(path, colors)
+        }
+        ridge([CGPoint(x: 300, y: 366), CGPoint(x: 405, y: 445), CGPoint(x: 443, y: 422),
+               CGPoint(x: 506, y: 467), CGPoint(x: 617, y: 347), CGPoint(x: 646, y: 372),
+               CGPoint(x: 721, y: 291), CGPoint(x: 721, y: 670), CGPoint(x: 300, y: 670)],
+              [0xff9766, 0x8c294c])
+        ridge([CGPoint(x: 300, y: 422), CGPoint(x: 351, y: 463), CGPoint(x: 466, y: 368),
+               CGPoint(x: 552, y: 474), CGPoint(x: 592, y: 443), CGPoint(x: 721, y: 543),
+               CGPoint(x: 721, y: 670), CGPoint(x: 300, y: 670)], [0x57204c, 0x170f30])
+        ridge([CGPoint(x: 466, y: 368), CGPoint(x: 552, y: 474), CGPoint(x: 514, y: 450),
+               CGPoint(x: 524, y: 478)], [0xffd682, 0xde593d])
+        ridge([CGPoint(x: 300, y: 478), CGPoint(x: 465, y: 548), CGPoint(x: 538, y: 536),
+               CGPoint(x: 721, y: 410), CGPoint(x: 721, y: 670), CGPoint(x: 300, y: 670)],
+              [0x1b1736, 0x141020])
+        ctx.restoreGState()
     }
+
+    // 手绘「中文」两字，避免细笔画在 Dock 小尺寸下消失。
+    ctx.saveGState()
+    ctx.translateBy(x: 512, y: small ? 484 : 640)
+    if small { ctx.scaleBy(x: 1.34, y: 1.6) }
+    let bubble = CGRect(x: -267, y: -128, width: 534, height: 256)
+    func speechBubble(inset: CGFloat) -> CGPath {
+        let path = CGMutablePath()
+        path.addPath(rounded(bubble.insetBy(dx: inset, dy: inset), 55 - inset))
+        path.addLines(between: [CGPoint(x: 10 - inset * 2, y: 110),
+                                CGPoint(x: -135 + inset * 1.8, y: 209 - inset * 2.2),
+                                CGPoint(x: -104 + inset, y: 110)])
+        path.closeSubpath()
+        return path
+    }
+    if !small { paint(speechBubble(inset: 0), [0xfff1b5, 0xffaf51, 0xffebac]) }
+    paint(speechBubble(inset: small ? 0 : 8), [0xf34826, 0xb81320, 0x850d25])
+
+    let ink = color(0xfff5d9)
+    ctx.setStrokeColor(ink)
+    ctx.setLineWidth(small ? 32 : 23)
+    ctx.setLineJoin(.round)
+    ctx.setLineCap(.square)
+    ctx.stroke(CGRect(x: -197, y: -40, width: 153, height: 84))
+    func stroke(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) {
+        ctx.move(to: CGPoint(x: a, y: b))
+        ctx.addLine(to: CGPoint(x: c, y: d))
+        ctx.strokePath()
+    }
+    stroke(-120, -78, -120, 82)
+    stroke(111, -81, 124, -64)
+    stroke(37, -39, 204, -39)
+    ctx.move(to: CGPoint(x: 169, y: -31))
+    ctx.addQuadCurve(to: CGPoint(x: 38, y: 80), control: CGPoint(x: 144, y: 43))
+    ctx.move(to: CGPoint(x: 69, y: -28))
+    ctx.addQuadCurve(to: CGPoint(x: 204, y: 80), control: CGPoint(x: 114, y: 52))
+    ctx.strokePath()
+    ctx.restoreGState()
     return ctx.makeImage()!
 }
 
