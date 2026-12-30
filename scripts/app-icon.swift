@@ -39,50 +39,70 @@ func render(_ pixels: Int) -> CGImage {
     }
 
     let tile = CGRect(x: 100, y: 100, width: 824, height: 824)
-    paint(rounded(tile, 186), [0x7763ff, 0x190949, 0x915fff], shadow: 20)
-    paint(rounded(tile.insetBy(dx: 5, dy: 5), 181), [0x0b103e, 0x27096e, 0x6c12df])
+    paint(rounded(tile, 186), [0xffdf9a, 0x553129, 0xec8140], shadow: 20)
+    paint(rounded(tile.insetBy(dx: 5, dy: 5), 181), [0x372138, 0x101020, 0x541a10])
     let small = pixels <= 32
-    for side: CGFloat in [-1, 1] {
-        ctx.saveGState()
-        ctx.translateBy(x: 512 + side * 167, y: 530)
-        ctx.rotate(by: side * .pi / 9)
-        let card = CGRect(x: -142, y: -232, width: 284, height: 464)
-        paint(rounded(card, 50), side < 0 ? [0x85eeff, 0x215aff] : [0x95fff5, 0x00ccc4], shadow: 26)
-        paint(rounded(card.insetBy(dx: 14, dy: 14), 36),
-              side < 0 ? [0x237cff, 0x1126ab] : [0x00e7db, 0x00647e])
-        ctx.restoreGState()
+
+    // 两张侧牌衬托正面的火焰徽记。小尺寸直接在底板上绘制徽记。
+    if !small {
+        for side: CGFloat in [-1, 1] {
+            ctx.saveGState()
+            ctx.translateBy(x: 512 + side * 129, y: 542)
+            ctx.rotate(by: side * .pi / 10)
+            let card = CGRect(x: -180, y: -245, width: 360, height: 490)
+            paint(rounded(card, 32), [0xffedbd, 0xb86a35, 0x58221a], shadow: 20)
+            paint(rounded(card.insetBy(dx: 9, dy: 9), 24),
+                  side < 0 ? [0x596799, 0x23213c, 0x110e1f] : [0x832b27, 0x451422, 0x120b1c])
+            ctx.restoreGState()
+        }
+        let face = CGRect(x: 277, y: 187, width: 470, height: 650)
+        paint(rounded(face, 42), [0xffedba, 0x9a4826, 0xffce74, 0x853025], shadow: 35)
+        paint(rounded(face.insetBy(dx: 9, dy: 9), 34), [0x302236, 0x110e1c, 0x37141b])
+        let rim = rounded(face.insetBy(dx: 22, dy: 22), 22)
+        ctx.addPath(rim)
+        ctx.setLineWidth(3)
+        ctx.setStrokeColor(color(0xffbc6a, 0.52))
+        ctx.strokePath()
     }
 
-    let face = CGRect(x: 302, y: 222, width: 420, height: 580)
-    paint(rounded(face, 60), [0xfff9b4, 0xffcd4a, 0xd48a10, 0xffef8c], shadow: 36)
-    paint(rounded(face.insetBy(dx: 16, dy: 16), 44), [0xfff4de, 0xfffdf5, 0xf5dfbf])
-
-    // 「中」字竖笔收成剑尖。小图标扩大字腔，省去角星。
-    ctx.setFillColor(color(0x1e0b49))
-    let frame = CGRect(x: 356, y: 416, width: 312, height: 141)
-    ctx.addPath(rounded(frame, 9))
-    ctx.addRect(frame.insetBy(dx: 46, dy: small ? 35 : 26))
-    ctx.fillPath(using: .evenOdd)
-    let blade = CGMutablePath()
-    blade.move(to: CGPoint(x: 469, y: 336))
-    blade.addQuadCurve(to: CGPoint(x: 555, y: 336), control: CGPoint(x: 512, y: 325))
-    blade.addQuadCurve(to: CGPoint(x: 538, y: 374), control: CGPoint(x: 538, y: 348))
-    blade.addLine(to: CGPoint(x: 538, y: 668))
-    blade.addLine(to: CGPoint(x: 512, y: 732))
-    blade.addLine(to: CGPoint(x: 486, y: 668))
-    blade.addLine(to: CGPoint(x: 486, y: 374))
-    blade.addQuadCurve(to: CGPoint(x: 469, y: 336), control: CGPoint(x: 486, y: 348))
-    ctx.addPath(blade)
+    ctx.saveGState()
+    ctx.translateBy(x: 512, y: small ? 512 : 474)
+    if small { ctx.scaleBy(x: 1.75, y: 1.55) }
+    // 五道火舌汇成下方的尖锋。左右镜像，保留尖锋之间的负空间。
+    let flame = CGMutablePath()
+    for side: CGFloat in [1, -1] {
+        let half = CGMutablePath()
+        half.move(to: CGPoint(x: 0, y: -222))
+        half.addQuadCurve(to: CGPoint(x: 40, y: 20), control: CGPoint(x: 38, y: -90))
+        half.addQuadCurve(to: CGPoint(x: 99, y: -155), control: CGPoint(x: 72, y: -23))
+        half.addQuadCurve(to: CGPoint(x: 88, y: 54), control: CGPoint(x: 126, y: -60))
+        half.addQuadCurve(to: CGPoint(x: 191, y: -45), control: CGPoint(x: 145, y: 15))
+        half.addCurve(to: CGPoint(x: 0, y: 220), control1: CGPoint(x: 165, y: 101),
+                      control2: CGPoint(x: 45, y: 94))
+        half.closeSubpath()
+        flame.addPath(half, transform: CGAffineTransform(scaleX: side, y: 1))
+    }
+    ctx.setShadow(offset: .zero, blur: 42 * scale, color: color(0xff4d00, 0.86))
+    ctx.addPath(flame)
+    ctx.setFillColor(color(0xff6a00))
     ctx.fillPath()
+    ctx.setShadow(offset: .zero, blur: 0, color: nil)
+    ctx.addPath(flame)
+    ctx.clip()
+    let fire = [0xfff8bd, 0xffb024, 0xff580a, 0xfd2612].map { color($0) }
+    ctx.drawLinearGradient(CGGradient(colorsSpace: space, colors: fire as CFArray, locations: nil)!,
+                           start: CGPoint(x: 0, y: -220), end: CGPoint(x: 0, y: 220), options: [])
+    ctx.restoreGState()
+
+    // 按白蓝黑红绿排列法术力色珠。
     if !small {
-        ctx.translateBy(x: 648, y: 306)
-        let star = CGMutablePath()
-        star.move(to: CGPoint(x: 0, y: -49))
-        for i in 0..<4 {
-            let t = CGAffineTransform(rotationAngle: CGFloat(i) * .pi / 2)
-            star.addQuadCurve(to: CGPoint(x: 49, y: 0).applying(t), control: CGPoint(x: 4, y: -4).applying(t))
+        let gems = [0xffefb3, 0x229fff, 0x292239, 0xff3921, 0x22c881]
+        for (i, gem) in gems.enumerated() {
+            let rect = CGRect(x: 512 + (i - 2) * 68 - 23, y: 732, width: 46, height: 46)
+            paint(CGPath(ellipseIn: rect, transform: nil), [0xffeca4, 0x9c5129])
+            let inner = CGPath(ellipseIn: rect.insetBy(dx: 3, dy: 3), transform: nil)
+            paint(inner, [0xffffff, gem, gem, 0x180a22])
         }
-        paint(star, [0xffdc29, 0xe78800])
     }
     return ctx.makeImage()!
 }
