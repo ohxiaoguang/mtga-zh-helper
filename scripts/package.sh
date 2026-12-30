@@ -12,6 +12,7 @@ cat > "$app/Info.plist" <<EOF
 <key>CFBundleIdentifier</key><string>com.github.ohxiaoguang.mtga-zh-helper</string>
 <key>CFBundleExecutable</key><string>mtga-zh-helper</string>
 <key>CFBundleName</key><string>mtga-zh-helper</string>
+<key>CFBundleIconFile</key><string>AppIcon.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>$version</string>
@@ -20,6 +21,11 @@ cat > "$app/Info.plist" <<EOF
 </dict></plist>
 EOF
 mkdir -p "$app/Frameworks" "$app/Resources"
+icons=$(mktemp -d)
+trap 'rm -rf "$icons"' EXIT
+mkdir "$icons/AppIcon.iconset"
+swift scripts/app-icon.swift "$icons/AppIcon.iconset"
+iconutil -c icns "$icons/AppIcon.iconset" -o "$app/Resources/AppIcon.icns"
 ditto .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$app/Frameworks/Sparkle.framework"
 install -m 644 .build/checkouts/Sparkle/LICENSE "$app/Resources/Sparkle-LICENSE.txt"
 install -m 644 LICENSE "$app/Resources/LICENSE.txt"

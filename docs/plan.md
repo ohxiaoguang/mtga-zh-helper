@@ -13,7 +13,7 @@ python3.13 -m unittest discover -s Tests/Native
 scripts/package.sh
 ```
 
-开发版位于 `.local/mtga-zh-helper.app`。打包会更新同目录的启动器和辅助程序。请先关闭旧版助手。需要检查磁盘映像时运行 `scripts/dmg.sh 0.8.0`，产物在 dist。签名发布流程见[助手更新](updates.md)。
+开发版位于 `.local/mtga-zh-helper.app`。打包会更新同目录的启动器和辅助程序。开发版和发行版均由 scripts/app-icon.swift 绘制多尺寸图标，再用 iconutil 生成 AppIcon.icns。请先关闭旧版助手。需要检查磁盘映像时运行 `scripts/dmg.sh 0.8.0`，产物在 dist。签名发布流程见[助手更新](updates.md)。
 
 ## 验证边界
 
